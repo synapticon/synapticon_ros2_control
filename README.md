@@ -401,8 +401,9 @@ Every joint with a drive needs an entry. More settings are optional:
   This helps with a broken drive that is still on the bus.
 - `invert: true` flips position, velocity and effort, for a drive mounted the other way round.
   Turning the joint axis in the URDF is the cleaner fix.
-- `mode_of_operation` sets this joint's mode, where `impedance` sets it for all.
-  CSV (9) needs the `velocity` command, which `impedance:=true` declares.
+- `mode_of_operation` sets this joint's mode, where the launch argument `mode` sets it for all.
+  The joint still gets the command interfaces of the launch argument's mode.
+  So a joint in CSV (9) needs `mode:=csv` or `mode:=impedance`, which both declare the `velocity` command.
 - `stiffness`, `damping` and `max_joint_torque` override `command_defaults` for this joint.
   `max_joint_torque` is a limit of the drive, in its units, so only a joint with a drive takes one.
 
@@ -471,10 +472,32 @@ ros2 topic echo --once /joint_states --field position   # close to [0.5, 0.0] on
 A drive takes the position target that is set when it gets power, and moves there at once.
 So set a target near the current position before you enable, and change it after.
 
-### 6.2. Impedance
+### 6.2. Velocity control (CSV)
 
 ```bash
-ros2 launch synapticon_bringup example_synapticon.launch.py robot:=2dof impedance:=true \
+ros2 launch synapticon_bringup example_synapticon.launch.py robot:=2dof mode:=csv \
+  slave_config:=/path/to/my_drive.yaml network_interface:=<interface>
+ros2 service call /drive_controller/set_drive_action synapticon_control_msgs/srv/SetDriveAction "{action: enable, dof_names: []}"
+```
+
+Until the first command every joint stands still, so the enable can come first.
+Then command a velocity in rad/s, one value per joint in the order of the robot definition, and stop again:
+
+```bash
+ros2 topic pub --once /forward_velocity_controller/commands std_msgs/msg/Float64MultiArray "{data: [0.5, 0.0]}"
+ros2 topic echo --once /joint_states --field velocity   # close to [0.5, 0.0]
+ros2 topic pub --once /forward_velocity_controller/commands std_msgs/msg/Float64MultiArray "{data: [0.0, 0.0]}"
+```
+
+A joint keeps the last velocity until the next command, a quick stop or a disable.
+Nothing stops it when the publisher goes away, and nothing in the stack watches its position in CSV.
+So keep the joint free to turn, and send 0 or a quick stop in time.
+When `forward_velocity_controller` stops, its joints get velocity 0.
+
+### 6.3. Impedance
+
+```bash
+ros2 launch synapticon_bringup example_synapticon.launch.py robot:=2dof mode:=impedance \
   slave_config:=/path/to/my_drive.yaml network_interface:=<interface>
 ros2 service call /drive_controller/set_drive_action synapticon_control_msgs/srv/SetDriveAction "{action: enable, dof_names: []}"
 ros2 topic pub --once /motor_command_controller/commands synapticon_control_msgs/msg/MotorCommand \
@@ -490,7 +513,7 @@ A message that breaks these rules, or carries an invalid value, is refused, and 
 `motor_command_controller` does not use the field `mode`, which
 [synapticon_control_msgs#7](https://github.com/synapticon/synapticon_control_msgs/pull/7) removes.
 
-### 6.3. Launch arguments
+### 6.4. Launch arguments
 
 Which robot runs:
 
@@ -507,7 +530,7 @@ How the drives are reached, and how they are controlled:
 | `hal` | `ethercat_soem` | `ethercat_soem` or `ethercat_icube` for real drives; `mock` for none, `mock_cia402` for simulated ones that need an enable to move |
 | `network_interface` | `''` | the drives' network interface, for `ethercat_soem`; empty takes the robot definition's |
 | `slave_config` | the bundled example | for every joint that names none in the robot definition |
-| `impedance` | `false` | `true`: impedance mode (-6), its commands, and `motor_command_controller` |
+| `mode` | `csp` | `csp` (8), `csv` (9) or `impedance` (-6) for every joint, with the commands and the controller of the mode |
 | `command_controller` | from the mode | the controller that takes the joint commands |
 | `launch_rviz` | `true` | shows the robot in RViz |
 

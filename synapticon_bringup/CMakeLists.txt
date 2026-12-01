@@ -54,13 +54,9 @@ if(BUILD_TESTING)
   add_launch_test(test/test_transmission_impedance_mock.py TARGET test_transmission_impedance_mock TIMEOUT 120)
   isolate_launch_test(test_transmission_impedance_mock)
 
-  # The hardware tests of the example launch, on simulated drives, in CSP and in impedance mode.
-  foreach(mode csp impedance)
-    if(mode STREQUAL "impedance")
-      set(_hil_env "SYNAPTICON_HIL_HAL=mock_cia402" "SYNAPTICON_HIL_IMPEDANCE=1")
-    else()
-      set(_hil_env "SYNAPTICON_HIL_HAL=mock_cia402")
-    endif()
+  # The hardware tests of the example launch, on simulated drives, in every mode.
+  foreach(mode csp csv impedance)
+    set(_hil_env "SYNAPTICON_HIL_HAL=mock_cia402" "SYNAPTICON_HIL_MODE=${mode}")
     add_launch_test(test/hil_ros2_control_test.py TARGET test_ros2_control_path_mock_cia402_${mode} TIMEOUT 180)
     isolate_launch_test(test_ros2_control_path_mock_cia402_${mode} ${_hil_env})
     add_launch_test(test/hil_bringup_test.py TARGET test_bringup_mock_cia402_${mode} TIMEOUT 180)

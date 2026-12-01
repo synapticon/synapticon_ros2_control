@@ -18,9 +18,9 @@
 
   <!-- The robot definition: bus settings, joints and transmissions. -->
   <xacro:arg name="robot_config" default=""/>
-  <!-- true: impedance mode (0x6060 = -6) with its command interfaces, which needs a slave_config that maps the
-       impedance objects. false: CSP. -->
-  <xacro:arg name="impedance" default="false"/>
+  <!-- Mode of every joint, with its command interfaces: csp (position), csv (velocity) or impedance, which needs a
+       slave_config that maps the impedance objects. -->
+  <xacro:arg name="mode" default="csp"/>
   <!-- slave_config for the joints whose entry names none. -->
   <xacro:arg name="default_slave_config" default=""/>
   <!-- The HAL below the hardware interface: ethercat_soem or ethercat_icube for drives on EtherCAT, mock (commands
@@ -52,7 +52,7 @@
       name="synapticon"
       robot="${robot}"
       robot_config="$(arg robot_config)"
-      impedance="$(arg impedance)"
+      mode="$(arg mode)"
       default_slave_config="$(arg default_slave_config)"
       hal="$(arg hal)"
       network_interface="$(arg network_interface)"/>
