@@ -153,10 +153,11 @@ With the ICube HAL, use `--hal ethercat_icube` instead of `--network-interface`.
    ```
 
    The tool writes the values, reads each one back, and runs the bus in OP for a second without power.
-   It saves only when the drive accepts the new unit there.
-   An ACTILINK-S 8-2 on firmware 5.6.11, for example, faults with `0x6320` (report `UsOvfV10`) with 0.001 rpm, and runs
-   with 0.01 rpm.
-   When the drive refuses, nothing is saved, and a power cycle brings the old unit back.
+   It saves only when the drive runs there without a fault.
+   Some drives fault once on the first OP after a finer velocity unit, for example an ACTILINK-S 8-2 on firmware
+   5.6.11 (`0x6320`, error report `UsOvf...`).
+   The tool then resets the fault and checks again.
+   When the drive still faults, nothing is saved, and a power cycle brings the old unit back.
 4. Start the stack. The coarse unit warning is gone.
 
 **Values in the slave_config.**

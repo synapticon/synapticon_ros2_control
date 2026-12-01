@@ -87,6 +87,10 @@ std::optional<std::vector<PlannedValue>> plan_torque_sensor(const SdoReader& sdo
 bool apply_plan(const SdoReader& sdo, const SdoWriter& writer, uint16_t position, const std::vector<PlannedValue>& plan,
                 std::string& error);
 
+/// Clear a fault of the drive at ring `position` through its controlword (0x6040) over SDO, for a bus that is not
+/// started. False with the reason in `error`.
+bool reset_fault(const SdoWriter& writer, uint16_t position, std::string& error);
+
 /// Make the drive at ring `position` store every setting it holds (0x1010:1). False with the reason in `error`.
 bool store_settings(const SdoWriter& writer, uint16_t position, std::string& error);
 

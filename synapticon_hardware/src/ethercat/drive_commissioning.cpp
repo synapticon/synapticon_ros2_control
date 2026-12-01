@@ -7,6 +7,7 @@
 
 #include "synapticon_hardware/ethercat/drive_commissioning.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -20,7 +21,9 @@ namespace synapticon_hardware::ethercat
 
 namespace
 {
-constexpr uint32_t ABORT_NO_OBJECT = 0x06020000;
+/// The abort codes with which a drive says it does not have an object: no object, no subindex, and the general
+/// error that SOMANET firmware gives for some objects it lacks.
+constexpr uint32_t ABORTS_FOR_MISSING[] = { 0x06020000, 0x06090011, 0x08000000 };
 constexpr uint8_t REVOLUTIONS = 0xB4;
 constexpr uint8_t PER_MINUTE = 0x47;
 constexpr uint8_t PER_SECOND = 0x03;
@@ -138,7 +141,8 @@ std::optional<int64_t> read_value(const SdoReader& sdo, uint16_t position, CoeAd
 {
   uint32_t abort_code = 0;
   const auto bytes = read_bytes(sdo, position, object, type_size(type), abort_code, error);
-  missing = !bytes && abort_code == ABORT_NO_OBJECT;
+  missing = !bytes && std::find(std::begin(ABORTS_FOR_MISSING), std::end(ABORTS_FOR_MISSING), abort_code) !=
+                          std::end(ABORTS_FOR_MISSING);
   return bytes ? std::optional(value_of(*bytes, type)) : std::nullopt;
 }
 
@@ -386,6 +390,26 @@ bool apply_plan(const SdoReader& sdo, const SdoWriter& writer, uint16_t position
     {
       error = object + " reads back " + value_text(*back, value.type) + " instead of " +
               value_text(value.planned, value.type);
+      return false;
+    }
+  }
+  return true;
+}
+
+bool reset_fault(const SdoWriter& writer, uint16_t position, std::string& error)
+{
+  constexpr uint16_t CONTROLWORD = 0x6040;
+  constexpr uint16_t FAULT_RESET = 0x0080;
+  for (const uint16_t controlword : { FAULT_RESET, uint16_t{ 0 } })  // the reset acts on the rising edge
+  {
+    uint32_t abort_code = 0;
+    if (const int code = writer.download(position, CONTROLWORD, 0, raw_bytes(controlword, "uint16"), abort_code);
+        code != 0)
+    {
+      char text[96];
+      std::snprintf(text, sizeof(text), "the drive did not take the fault reset: master error %d, abort code 0x%08X",
+                    code, abort_code);
+      error = text;
       return false;
     }
   }

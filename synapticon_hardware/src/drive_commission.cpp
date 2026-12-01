@@ -245,58 +245,109 @@ void print_rows(const std::vector<std::pair<std::string, std::string>>& rows)
   }
 }
 
+/// `value` of the planned object, the velocity unit in words.
+std::string shown_value(const ec::PlannedValue& planned, int64_t value)
+{
+  const bool unit = planned.object.index == ec::coe::VELOCITY_UNIT.index;
+  return unit ? ec::velocity_unit_name(static_cast<uint32_t>(value)) : ec::value_text(value, planned.type);
+}
+
 void print_plan(const std::vector<ec::PlannedValue>& plan)
 {
   for (const auto& value : plan)
   {
     char object[16];
     std::snprintf(object, sizeof(object), "0x%04X:%u", value.object.index, value.object.subindex);
-    const std::string change =
-        value.changes() ? ec::value_text(value.now, value.type) + " -> " + ec::value_text(value.planned, value.type) :
-                          ec::value_text(value.now, value.type) + " (stays)";
-    std::cout << "  " << (value.blocks ? "!! " : "   ") << std::left << std::setw(10) << object << std::setw(48)
+    const std::string change = value.changes() ?
+                                   shown_value(value, value.now) + " -> " + shown_value(value, value.planned) :
+                                   shown_value(value, value.now) + " (stays)";
+    std::cout << "  " << (value.blocks ? "!! " : "   ") << std::left << std::setw(10) << object << std::setw(50)
               << value.name << change << (value.note.empty() ? "" : "  " + value.note) << "\n";
   }
 }
 
-/// Run the bus in OP for OP_CHECK_TIME without power. True when the drive streams and reports no fault, as a drive
-/// that refuses its new unit faults on entering OP.
-bool runs_in_op(tools::SingleDriveBus& bus)
+/// How a run in OP went.
+enum class OpCheck
+{
+  RUNS,    ///< the drive streamed without a fault
+  FAULT,   ///< the drive faulted, with its error code in `error_code`
+  NO_RUN,  ///< the bus did not start or the drive sent no data
+};
+
+/// Run the bus in OP for OP_CHECK_TIME without power, then close it.
+OpCheck run_in_op(tools::SingleDriveBus& bus, uint16_t& error_code)
 {
   if (!bus.start())
   {
-    return false;
+    return OpCheck::NO_RUN;
   }
   std::vector<synapticon_hardware::DriveState> states;
   const std::vector<synapticon_hardware::DriveCommand> neutral(1, tools::neutral_command());
   const auto give_up = Clock::now() + DATA_WAIT;
   std::optional<Clock::time_point> streaming_since;
   const auto period = std::chrono::duration<double>(1.0 / CYCLE_HZ);
-  while (Clock::now() < give_up)
+  OpCheck result = OpCheck::NO_RUN;
+  while (result == OpCheck::NO_RUN && Clock::now() < give_up)
   {
     if (!bus.hal().read(states) || !bus.hal().write(neutral))
     {
       std::cerr << "Exchange with the drive failed\n";
-      return false;
+      break;
     }
     if (states[0].status_word & FAULT_BIT)
     {
-      std::cerr << "The drive faults in OP with error code 0x" << std::hex << states[0].error_code << std::dec
-                << ": it does not accept the new settings.\n";
-      return false;
+      error_code = states[0].error_code;
+      result = OpCheck::FAULT;
     }
-    if (states[0].status_word != 0 && !streaming_since)
+    else if (states[0].status_word != 0 && !streaming_since)
     {
       streaming_since = Clock::now();
     }
-    if (streaming_since && Clock::now() - *streaming_since >= OP_CHECK_TIME)
+    else if (streaming_since && Clock::now() - *streaming_since >= OP_CHECK_TIME)
     {
-      return true;
+      result = OpCheck::RUNS;
     }
     std::this_thread::sleep_for(period);
   }
-  std::cerr << "No valid data from the drive in OP (statusword still 0)\n";
-  return false;
+  bus.close();
+  return result;
+}
+
+/// Check that the drive runs in OP with its new unit, without power. Some drives fault once on the first OP
+/// after a finer velocity unit, so a fault is reset over SDO and the drive gets a second run. True when it runs.
+bool accepts_new_unit(tools::SingleDriveBus& bus, const Options& o, const std::string& slave_config,
+                      const rclcpp::Logger& logger)
+{
+  uint16_t error_code = 0;
+  OpCheck result = run_in_op(bus, error_code);
+  if (result == OpCheck::FAULT)
+  {
+    std::cout << "The drive faulted on its first OP with the new unit (error code 0x" << std::hex << error_code
+              << std::dec << "). Some drives do this once after a unit change. Resetting and checking again.\n";
+    const auto* ethercat = connect(bus, o, slave_config);
+    std::string error;
+    if (ethercat == nullptr)
+    {
+      return false;
+    }
+    const ec::RetryingSdo sdo(ethercat->sdo_reader(), ethercat->sdo_writer(), RETRY, logger);
+    if (!ec::reset_fault(sdo, o.address.ring_position, error))
+    {
+      std::cerr << error << "\n";
+      return false;
+    }
+    result = run_in_op(bus, error_code);
+  }
+  if (result == OpCheck::FAULT)
+  {
+    std::cerr << "The drive faults in OP with error code 0x" << std::hex << error_code << std::dec
+              << ": it does not accept the new settings.\n";
+  }
+  else if (result == OpCheck::NO_RUN)
+  {
+    std::cerr << "The drive did not run in OP, so the new unit is not confirmed.\n";
+  }
+  return result == OpCheck::RUNS;
 }
 
 /// Connect again and store the drive's settings.
@@ -363,13 +414,12 @@ int change(const Options& o, const std::string& slave_config, const rclcpp::Logg
   std::cout << "Written to the drive's working memory. A power cycle undoes it.\n";
   if (o.command == "units")
   {
-    if (!runs_in_op(bus))
+    if (!accepts_new_unit(bus, o, slave_config, logger))
     {
       std::cerr << "Nothing was stored. Power-cycle the drive to undo the change.\n";
       return 1;
     }
     std::cout << "The drive runs in OP with the new unit.\n";
-    bus.close();
     return !o.store || store(o, slave_config, logger) ? 0 : 1;
   }
   if (!o.store)

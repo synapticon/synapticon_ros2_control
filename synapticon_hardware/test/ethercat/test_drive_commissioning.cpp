@@ -57,6 +57,12 @@ public:
     return value;
   }
 
+  /// Answer reads of `object` with `abort_code`.
+  void abort_reads(CoeAddress object, uint32_t abort_code)
+  {
+    read_aborts_[{ object.index, object.subindex }] = abort_code;
+  }
+
   /// Answer writes of `object` with an abort, as a drive that refuses the value.
   void refuse(CoeAddress object)
   {
@@ -66,6 +72,11 @@ public:
   int upload(uint16_t, uint16_t index, uint8_t sub_index, std::vector<uint8_t>& bytes, std::size_t& size,
              uint32_t& abort_code) const override
   {
+    if (const auto aborted = read_aborts_.find({ index, sub_index }); aborted != read_aborts_.end())
+    {
+      abort_code = aborted->second;
+      return -1;
+    }
     const auto found = objects_.find({ index, sub_index });
     if (found == objects_.end())
     {
@@ -95,6 +106,7 @@ public:
 private:
   mutable std::map<Key, std::vector<uint8_t>> objects_;
   std::set<Key> refused_;
+  std::map<Key, uint32_t> read_aborts_;
 };
 
 /// A drive in whole rpm with the cascaded position controller, as an ACTILINK-S comes delivered.
@@ -151,6 +163,20 @@ TEST(PlanVelocityUnit, ConvertsTheValuesThatFollowTheUnit)
   EXPECT_EQ(entry(*plan, VELOCITY_WINDOW).planned, 2000);
   EXPECT_FALSE(entry(*plan, INTEGRAL_LIMIT).changes());
   EXPECT_EQ(plan->size(), 5u) << "objects the drive does not have stay out of the plan";
+}
+
+/// SOMANET firmware answers some objects it lacks with a general error instead of "no object".
+TEST(PlanVelocityUnit, LeavesOutObjectsTheDriveAnswersWithAGeneralError)
+{
+  Dictionary drive = drive_in_rpm();
+  drive.abort_reads({ 0x607F, 0 }, 0x08000000);
+  std::string error;
+  const auto plan = plan_velocity_unit(drive, 0, CENTI_RPM, error);
+  ASSERT_TRUE(plan) << error;
+  EXPECT_EQ(plan->size(), 5u);
+
+  drive.abort_reads({ 0x607F, 0 }, 0x06010000);  // read-only access: a real refusal, not a missing object
+  EXPECT_FALSE(plan_velocity_unit(drive, 0, CENTI_RPM, error));
 }
 
 TEST(PlanVelocityUnit, BlocksAValueThatNoLongerFits)
@@ -237,6 +263,16 @@ TEST(StoreSettings, WritesTheSignature)
   std::string error;
   ASSERT_TRUE(store_settings(drive, 0, error)) << error;
   EXPECT_EQ(drive.get(STORE_ALL_SETTINGS), STORE_SIGNATURE);
+}
+
+/// The reset acts on the rising edge of bit 7, so the controlword goes to 0x80 and back to 0.
+TEST(ResetFault, PulsesTheResetBit)
+{
+  Dictionary drive;
+  std::string error;
+  ASSERT_TRUE(reset_fault(drive, 0, error)) << error;
+  EXPECT_EQ(drive.writes, (std::vector<Key>{ { 0x6040, 0 }, { 0x6040, 0 } }));
+  EXPECT_EQ(drive.get({ 0x6040, 0 }), 0u);
 }
 
 /// A drive after a firmware flash: sensor type None. The plan sets Analog Input and keeps what is already right.
