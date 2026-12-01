@@ -141,8 +141,22 @@ into the real-time loop.
 To run the tests, see [doc/Testing.md](synapticon_ros2_control/doc/Testing.md).
 For build details, formatting and conventions, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-The released binary packages and the images on `ghcr.io/synapticon/synapticon_ros2_control` are version 0.2.x,
-built from the `jazzy` branch with a single package `synapticon_ros2_control`.
+The image `ghcr.io/synapticon/synapticon_ros2_control:jazzy-devel` contains the build without IgH.
+CI publishes it from this branch. Drives need the host network, and root in the container has the raw socket
+capability.
+The other three options let the control loop run with real-time priority and locked memory:
+
+```bash
+docker run --rm -it --net=host --cap-add=SYS_NICE --ulimit rtprio=99 --ulimit memlock=-1 \
+  ghcr.io/synapticon/synapticon_ros2_control:jazzy-devel
+```
+
+The host still needs the setup of [Realtime.md](synapticon_ros2_control/doc/Realtime.md) for a quiet control loop.
+
+The `Dockerfile` in the repository root builds the same image from a checkout.
+
+The released binary packages and the images with other tags on `ghcr.io/synapticon/synapticon_ros2_control` are
+version 0.2.x, built from the `jazzy` branch with a single package `synapticon_ros2_control`.
 They do not contain the packages described here. For them, use the README on that branch.
 
 #### 2.2.3. Access to the network interface

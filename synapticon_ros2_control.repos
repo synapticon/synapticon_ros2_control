@@ -9,4 +9,4 @@ repositories:
   synapticon_control_msgs:
     type: git
     url: https://github.com/synapticon/synapticon_control_msgs.git
-    version: 48dae68d664868dd8eee88e034a2eec0b7eabec8
+    version: ac74aa1edf1cbade4294aae7d4f1dad667ee8da1
