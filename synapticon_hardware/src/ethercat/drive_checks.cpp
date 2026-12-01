@@ -473,8 +473,8 @@ void warn_coarse_velocity_units(const rclcpp::Logger& logger, const std::vector<
                                       "same steps. In CSV a joint runs up to half a step faster or slower than\n"
                                       "commanded, and the velocity target of impedance mode is just as coarse.\n")
                                  .list("Joints", coarse)
-                                 .say("\nCommission these drives with a finer velocity unit, for example 0.001 rpm\n"
-                                      "(0x60A9 = 0xFDB44700). Stored values in that unit, such as the quick stop\n"
+                                 .say("\nCommission these drives with a finer velocity unit, for example 0.01 rpm\n"
+                                      "(0x60A9 = 0xFEB44700). Stored values in that unit, such as the quick stop\n"
                                       "ramp 0x6085, change meaning with it and must be set again in the same step.\n"
                                       "See 'Velocity resolution' in NewDriveModel.md.\n")
                                  .close();

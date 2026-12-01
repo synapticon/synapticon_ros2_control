@@ -119,8 +119,11 @@ When one step is coarser than 0.002 rad/s on a joint that may be powered, bring-
 ```
 
 Such a drive works, but in CSV it runs up to half a step faster or slower than commanded.
-Commission it with a finer velocity unit, for example 0.001 rpm (`0x60A9 = 0xFDB44700`), and convert the values that
+Commission it with a finer velocity unit, for example 0.01 rpm (`0x60A9 = 0xFEB44700`), and convert the values that
 depend on the unit with it, as described above.
+Check that the drive accepts the new unit: an ACTILINK-S 8-2 on firmware 5.6.11 faults with `0x6320` (report
+`UsOvfV10`) when it enters OP with 0.001 rpm, and runs with 0.01 rpm.
+With a finer unit, the velocity readings show the joint's real ripple, which whole rpm rounds away.
 
 **Values in the slave_config.**
 A value whose unit depends on the drive goes into the `sdo_si:` list, in SI units: velocities and positions on the shaft
