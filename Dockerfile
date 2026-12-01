@@ -30,4 +30,6 @@ RUN source "/opt/ros/${ROS_DISTRO}/setup.bash" \
 # The base image's entrypoint sources ROS. Interactive shells also get the workspace.
 RUN sed -i 's|^exec "\$@"|source /ws/install/setup.bash\nexec "$@"|' /ros_entrypoint.sh \
     && echo "source /ws/install/setup.bash" >> /root/.bashrc
+# docker stop sends SIGINT, which shuts the stack down like Ctrl-C. Its default SIGTERM ends it without a shutdown.
+STOPSIGNAL SIGINT
 CMD ["bash"]
