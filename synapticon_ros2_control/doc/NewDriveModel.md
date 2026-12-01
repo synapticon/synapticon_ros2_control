@@ -103,6 +103,25 @@ The Circulo Safe Motion counts in milli-rpm, the ACTILINK-S 8-2 in rpm.
 So a quick stop deceleration of 5000 is a gentle ramp on one and 1000 times as hard on the other.
 Change a unit only with a commissioning tool, which converts the values that depend on it too.
 
+### Velocity resolution
+
+The drive takes its target velocity `0x60FF` as a whole number in its velocity unit, and reports its measured velocity
+the same way.
+So the unit is also the finest velocity step the joint knows.
+In rpm, one step is 0.105 rad/s: a command of 0.5 rad/s (4.77 rpm) reaches the drive as 5 rpm, 0.524 rad/s.
+In milli-rpm, one step is 0.0001 rad/s, and the rounding no longer shows.
+
+The stack rounds every command to the nearest step.
+When one step is coarser than 0.002 rad/s on a joint that may be powered, bring-up warns loudly:
+
+```text
+!! COARSE VELOCITY UNIT: RE-COMMISSION THE DRIVE
+```
+
+Such a drive works, but in CSV it runs up to half a step faster or slower than commanded.
+Commission it with a finer velocity unit, for example 0.001 rpm (`0x60A9 = 0xFDB44700`), and convert the values that
+depend on the unit with it, as described above.
+
 **Values in the slave_config.**
 A value whose unit depends on the drive goes into the `sdo_si:` list, in SI units: velocities and positions on the shaft
 of the position encoder, torques at the motor.
