@@ -12,7 +12,7 @@ ARG ROS_DISTRO
 SHELL ["/bin/bash", "-c"]
 WORKDIR /ws
 
-# Dependencies first, so that a source change does not repeat them.
+# The source dependencies first, so that a source change does not import them again.
 COPY synapticon_ros2_control.repos src/synapticon_ros2_control/
 RUN vcs import src < src/synapticon_ros2_control/synapticon_ros2_control.repos
 COPY . src/synapticon_ros2_control/
