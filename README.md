@@ -143,11 +143,15 @@ For build details, formatting and conventions, see [CONTRIBUTING.md](CONTRIBUTIN
 
 The image `ghcr.io/synapticon/synapticon_ros2_control:jazzy-devel` contains the build without IgH.
 CI publishes it from this branch. Drives need the host network, and root in the container has the raw socket
-capability:
+capability.
+The other three options let the control loop run with real-time priority and locked memory:
 
 ```bash
-docker run --rm -it --net=host ghcr.io/synapticon/synapticon_ros2_control:jazzy-devel
+docker run --rm -it --net=host --cap-add=SYS_NICE --ulimit rtprio=99 --ulimit memlock=-1 \
+  ghcr.io/synapticon/synapticon_ros2_control:jazzy-devel
 ```
+
+The host still needs the setup of [Realtime.md](synapticon_ros2_control/doc/Realtime.md) for a quiet control loop.
 
 The `Dockerfile` in the repository root builds the same image from a checkout.
 
