@@ -504,4 +504,4 @@ def test_a_product_or_revision_that_is_no_number_stops(
 
 def test_the_script_says_what_it_wrote(tmp_path, esi_file, capsys):
     generate(tmp_path, esi_file, "--csp-only")
-    assert "for CSP of the SOMANET Circulo SMM" in capsys.readouterr().out
+    assert "for CSP and CSV of the SOMANET Circulo SMM" in capsys.readouterr().out

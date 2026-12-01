@@ -12,10 +12,10 @@ Generate the slave_config of a Synapticon SOMANET drive from the ESI file of its
 Synapticon ships an ESI file with every firmware release, and the product code and revision are listed in it.
 Without --revision, the first device with the product code is taken.
 
-| Variant      | Modes             | Impedance gains and torque limit | Starts in |
-|--------------|-------------------|----------------------------------|-----------|
-| default      | CSP and impedance | mapped                           | -6        |
-| --csp-only   | CSP               | left out                         | 8         |
+| Variant      | Modes                  | Impedance gains and torque limit | Starts in |
+|--------------|------------------------|----------------------------------|-----------|
+| default      | CSP, CSV and impedance | mapped                           | -6        |
+| --csp-only   | CSP and CSV            | left out                         | 8         |
 
 With the default, the robot description picks the mode of each joint. Every variant adds a diagnostics TxPDO,
 about 28 bytes per drive and cycle.
@@ -159,7 +159,7 @@ output shaft. On a geared drive whose position encoder is the commutation encode
 so the states and the torque commands differ by the gear ratio. Bring-up warns about it.
 """,
     "modes": """\
-The robot description picks the mode of each joint: mode_of_operation 8 is CSP, -6 is impedance.
+The robot description picks the mode of each joint: mode_of_operation 8 is CSP, 9 is CSV, -6 is impedance.
 """,
     "startup": """\
 Startup SDOs are written in PRE-OP at every bring-up. Check each value for your drive and your machine.
@@ -203,10 +203,10 @@ class Variant:
 VARIANTS = {
     IMPEDANCE: Variant(
         IMPEDANCE,
-        "for CSP and impedance mode",
+        "for CSP, CSV and impedance mode",
         ("units", "modes", "startup", "impedance"),
     ),
-    CSP: Variant(CSP, "for CSP", ("units", "startup")),
+    CSP: Variant(CSP, "for CSP and CSV", ("units", "startup")),
 }
 
 # Settings that do not depend on the device.
@@ -591,7 +591,7 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
         "--csp-only",
         dest="impedance",
         action="store_false",
-        help="write a CSP-only slave_config without the impedance objects, starting in mode 8",
+        help="write a slave_config for CSP and CSV without the impedance objects, starting in mode 8",
     )
     return parser.parse_args(argv)
 
