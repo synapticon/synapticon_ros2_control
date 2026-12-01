@@ -324,6 +324,8 @@ then:
 
 A watchdog cuts the voltage when the joint strays more than 0.8 rad from its commanded target.
 In CSV the test turns its position target into a velocity command itself, at most 0.5 rad/s.
+It also streams 0.3 rad/s back for 1.5 seconds, and fails when the joint runs more than 5% plus half a step of
+the drive's velocity unit off that.
 On a robot with a transmission, the test commands the output joint and switches the drive of its motor.
 Along the way, the test checks that the drive's entry on `/diagnostics` follows the enable and the quick stop.
 

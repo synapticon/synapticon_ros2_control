@@ -16,15 +16,17 @@ with one joint) is brought up through the example launch on the HAL that SYNAPTI
 names (default ethercat_soem, with its network interface in SYNAPTICON_HIL_NETWORK_INTERFACE, or
 ethercat_icube). colcon test runs it on simulated drives (mock_cia402). SYNAPTICON_HIL_MODE picks the mode:
 csp (the default), csv or impedance through the MotorCommandController. In CSV the test closes a slow position
-loop itself and sends the velocity that leads the joint to its target.
+loop itself and sends the velocity that leads the joint to its target. It also streams one constant velocity
+and fails when the measured velocity is off by more than 5% plus half a step of the drive's velocity unit.
 SYNAPTICON_HIL_SLAVE_CONFIG selects the slave_config (default: the installed example config).
 
 Steps: wait for the stack, hold the measured position, enable the drive, ramp 0.3 rad away,
-quick stop, enable again, ramp back, disable. A watchdog cuts the voltage and fails the test
+in CSV stream a constant velocity back, quick stop, enable again, ramp back, disable. A watchdog cuts the voltage and fails the test
 if the joint strays more than 0.8 rad from its commanded target. The drive's report on
 /diagnostics follows the enable and the quick stop.
 """
 
+import re
 import time
 
 from diagnostic_msgs.msg import DiagnosticStatus
@@ -74,6 +76,16 @@ STACK_TIMEOUT_S = 90.0  # must outlast the hardware's readiness_timeout_s
 # CSV: velocity per position error [1/s], and the velocity limit [rad/s]. Low, so a stalled test cannot go far.
 CSV_GAIN = 3.0
 CSV_MAX_VELOCITY = 0.5
+# CSV velocity check: the streamed velocity [rad/s], the ramp up to it and the whole duration [s], and the allowed
+# error as a share of it. The first half of the duration is left for the joint to speed up and settle.
+CSV_CHECK_VELOCITY = 0.3
+CSV_CHECK_RAMP_S = 0.2
+CSV_CHECK_S = 1.5
+CSV_CHECK_TOLERANCE = 0.05
+# The bring-up line that gives a drive's velocity step in rad/s.
+VELOCITY_STEP_LINE = re.compile(
+    r"Joint '(?P<joint>[^']+)': one raw step is \S+ rad and (?P<step>\S+) rad/s"
+)
 
 
 @pytest.mark.launch_test
@@ -186,6 +198,50 @@ class TestRos2ControlPath(StackTestCase):
         self.target = position
         self.last_publish = time.time()
 
+    def _velocity_step(self, proc_output):
+        """One step of the drive's velocity unit in rad/s, from the bring-up log, or 0 when it is not logged."""
+        text = "".join(event.text.decode(errors="replace") for event in proc_output)
+        steps = [
+            float(match["step"])
+            for match in VELOCITY_STEP_LINE.finditer(text)
+            if match["joint"] == DRIVE
+        ]
+        return steps[-1] if steps else 0.0
+
+    def _check_streamed_velocity(self, velocity, proc_output):
+        """
+        Stream `velocity` for CSV_CHECK_S, check that the joint follows it, and hold where it ends.
+
+        The joint's speed is its travel over the second half divided by the time, which is immune to the ripple of
+        the velocity readings.
+        """
+        start = self._position()
+        self.target = (
+            None  # no position loop and no target watchdog while the velocity streams
+        )
+        settled = None  # (time, position) when the second half begins
+        begin = time.time()
+        while time.time() - begin < CSV_CHECK_S:
+            ramp = min(1.0, (time.time() - begin) / CSV_CHECK_RAMP_S)
+            self.command_pub.publish(Float64MultiArray(data=[velocity * ramp]))
+            self._spin(0.02)
+            if abs(self._position() - start) > WATCHDOG_RAD:
+                self.command_pub.publish(Float64MultiArray(data=[0.0]))
+                self._drive_action(SetDriveAction.Request.DISABLE_VOLTAGE)
+                self.fail(f"watchdog: {JOINT} travelled more than {WATCHDOG_RAD} rad")
+            if settled is None and time.time() - begin >= CSV_CHECK_S / 2:
+                settled = (time.time(), self._position())
+        measured = (self._position() - settled[1]) / (time.time() - settled[0])
+        self._command(self._position())
+        tolerance = CSV_CHECK_TOLERANCE * abs(velocity) + 0.5 * self._velocity_step(
+            proc_output
+        )
+        self.assertLessEqual(
+            abs(measured - velocity),
+            tolerance,
+            f"{JOINT} ran at {measured:.3f} rad/s for a command of {velocity:.3f} rad/s",
+        )
+
     def _ramp_to(self, position, duration_s=1.0, rate_hz=50.0):
         """Move the setpoint smoothly from the current target to `position`."""
         start = self.target if self.target is not None else self._position()
@@ -264,6 +320,8 @@ class TestRos2ControlPath(StackTestCase):
             TRACKING_TIMEOUT_S,
             f"tracking of the target {start + MOVE_RAD:.3f} rad",
         )
+        if MODE == "csv":
+            self._check_streamed_velocity(-CSV_CHECK_VELOCITY, proc_output)
 
         self._expect_accepted(SetDriveAction.Request.QUICK_STOP)
         self._wait_for(
