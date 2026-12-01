@@ -80,8 +80,10 @@ Until the firmware update, run an Integro based drive on the ICube HAL.
 
 Every new drive must be commissioned before it runs with the stack.
 Commissioning sets, among other things, the units the drive counts in.
-A commissioning tool such as OBLAC Drives keeps all values consistent with each other, so you rarely need the
-details below. They help when something does not fit.
+A commissioning tool keeps all values consistent with each other, so you rarely need the details below.
+They help when something does not fit.
+For what the stack needs, `drive_commission` is enough (see [Velocity resolution](#velocity-resolution)).
+Motor and encoder setup and the tuning of the control loops still need OBLAC Drives.
 
 The stack never changes a drive's commissioning. At every bring-up it reads what it relies on, drive by drive:
 
@@ -102,6 +104,11 @@ It sets the meaning of about a dozen values stored on the drive: the speed limit
 The Circulo Safe Motion counts in milli-rpm, the ACTILINK-S 8-2 in rpm.
 So a quick stop deceleration of 5000 is a gentle ramp on one and 1000 times as hard on the other.
 Change a unit only with a commissioning tool, which converts the values that depend on it too.
+Show what the stack reads from a drive with:
+
+```bash
+ros2 run synapticon_hardware drive_commission show --config <slave_config> --network-interface <interface>
+```
 
 ### Velocity resolution
 
@@ -119,12 +126,38 @@ When one step is coarser than 0.002 rad/s on a joint that may be powered, bring-
 ```
 
 Such a drive works, but in CSV it runs up to half a step faster or slower than commanded.
-Commission it with a finer velocity unit, for example 0.01 rpm (`0x60A9 = 0xFEB44700`), and convert the values that
-depend on the unit with it, as described above.
-An ACTILINK-S 8-2 on firmware 5.6.11 faults once (`0x6320`, error report `UsOvf...`) on the first OP after a change to
-a finer unit.
-A fault reset clears it, and the drive then runs with the new unit.
+Commission it with a finer velocity unit, for example 0.01 rpm.
 With a finer unit, the velocity readings show the joint's real ripple, which whole rpm rounds away.
+
+`drive_commission units` changes the unit together with every stored value that depends on it, such as the speed
+limit `0x6080` and the quick stop ramp `0x6085`.
+It never powers the drive. Stop the stack first, since only one program can use the bus.
+With the ICube HAL, use `--hal ethercat_icube` instead of `--network-interface`.
+
+1. Power-cycle the drive, so that its working memory holds only what it has stored.
+   The last step saves everything the drive holds.
+2. Look at the plan. Nothing is written yet:
+
+   ```bash
+   ros2 run synapticon_hardware drive_commission units --to 0.01rpm \
+     --config <slave_config> --network-interface <interface>
+   ```
+
+   Each line shows a value now and after the change.
+   A line marked `!!` blocks the change, for example a value that no longer fits its object.
+3. Write and save it:
+
+   ```bash
+   ros2 run synapticon_hardware drive_commission units --to 0.01rpm --apply --store \
+     --config <slave_config> --network-interface <interface>
+   ```
+
+   The tool writes the values, reads each one back, and runs the bus in OP for a second without power.
+   It saves only when the drive accepts the new unit there.
+   An ACTILINK-S 8-2 on firmware 5.6.11, for example, faults with `0x6320` (report `UsOvfV10`) with 0.001 rpm, and runs
+   with 0.01 rpm.
+   When the drive refuses, nothing is saved, and a power cycle brings the old unit back.
+4. Start the stack. The coarse unit warning is gone.
 
 **Values in the slave_config.**
 A value whose unit depends on the drive goes into the `sdo_si:` list, in SI units: velocities and positions on the shaft

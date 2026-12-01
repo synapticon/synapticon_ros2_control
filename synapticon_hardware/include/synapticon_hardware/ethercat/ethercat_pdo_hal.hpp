@@ -42,6 +42,17 @@ public:
   /// The joint's quick stop ramp from bring-up in rad/s^2, on the position shaft. NaN if it was not read.
   double quick_stop_deceleration(std::size_t joint) const;
 
+  /// SDO access to the drives, for tools that change a drive's settings. Use it between connect() and start() only:
+  /// a running bus may not answer an SDO request.
+  const SdoReader& sdo_reader() const
+  {
+    return *this;
+  }
+  const SdoWriter& sdo_writer() const
+  {
+    return *this;
+  }
+
 protected:
   /// `logger_name` is the logger the HAL writes to.
   explicit EthercatPdoHal(std::string logger_name);

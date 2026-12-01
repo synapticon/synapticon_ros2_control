@@ -314,15 +314,18 @@ Synapticon still calls impedance mode beta.
 | Gear ratio | 0x6091 | |
 | Encoders | motor side for commutation and velocity, output side for position | |
 
-Set the sensor type with OBLAC Drives, or with the IgH master (write, store, read back).
-Stop the stack and power-cycle the drive first: the store command saves every setting the drive holds, also the
-values that bring-up writes at every start (`sdo:` and `sdo_si:`), which would change the drive's commissioning.
+Set the sensor type with `drive_commission`, with the stack stopped. Without `--apply` it only shows the change:
 
 ```bash
-ethercat download -p0 --type uint8 0x2150 1 1             # torque sensor type: Analog Input
-ethercat download -p0 --type uint32 0x1010 1 0x65766173   # store the settings on the drive
-ethercat upload -p0 --type uint8 0x2150 1                 # expected: 0x01 1
+ros2 run synapticon_hardware drive_commission torque-sensor --apply --store \
+  --config <slave_config> --network-interface <interface>
 ```
+
+It sets the type to Analog Input with the analog gain at 0, for a drive without a physical sensor, and refuses a drive
+whose gain shows a real sensor.
+Power-cycle the drive first: `--store` saves every setting the drive holds, also values that another program wrote
+since the last power cycle.
+With the ICube HAL, use `--hal ethercat_icube` instead of `--network-interface`.
 
 ### 3.4. Check the quick stop setting
 

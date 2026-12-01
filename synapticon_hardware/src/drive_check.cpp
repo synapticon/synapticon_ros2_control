@@ -42,9 +42,9 @@
 #include <unistd.h>
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
-#include <pluginlib/class_loader.hpp>
 #include <rclcpp/rclcpp.hpp>
 
+#include "single_drive_bus.hpp"
 #include "synapticon_hardware/hal_config.hpp"
 #include "synapticon_hardware/synapticon_hal.hpp"
 
@@ -54,6 +54,8 @@ using Clock = std::chrono::steady_clock;
 using synapticon_hardware::DriveCommand;
 using synapticon_hardware::DriveState;
 using synapticon_hardware::SynapticonHalI;
+using synapticon_hardware::tools::neutral_command;
+using synapticon_hardware::tools::read_whole_number_in;
 
 constexpr double NaN = std::numeric_limits<double>::quiet_NaN();
 constexpr double TRAVEL_MARGIN = 0.3;  // [rad] beyond the travel range before the move check gives up
@@ -107,18 +109,6 @@ struct Options
   bool rt{ false };
   int rt_priority{ 60 };
 };
-
-/// Parse option `name`, a whole number from `min` to `max`. Throws std::invalid_argument for any other text.
-long long read_whole_number_in(const std::string& name, const std::string& text, long long min, long long max)
-{
-  const long long value = synapticon_hardware::read_whole_number(name, text);
-  if (value < min || value > max)
-  {
-    throw std::invalid_argument(name + " takes a whole number from " + std::to_string(min) + " to " +
-                                std::to_string(max) + ", got '" + text + "'");
-  }
-  return value;
-}
 
 /// Parse option `name`, a finite number with nothing after it. Throws std::invalid_argument for any other text.
 double read_number(const std::string& name, const std::string& text)
@@ -260,30 +250,17 @@ void request_real_time(int priority)
                                    static_cast<ssize_t>(sizeof(no_wakeup_delay)));
 }
 
-/// The HAL description of one drive from the command line: the parameters a URDF would give the HAL. Optional
-/// settings are left out when not given, so that the HAL's defaults apply. The checks that never energise set
-/// energize to false, so the HAL itself keeps the drive without power.
+/// The HAL description of one drive from the command line. Optional settings are left out when not given, so that
+/// the HAL's defaults apply. The checks that never energise set energize to false, so the HAL itself keeps the drive
+/// without power.
 synapticon_hardware::HalConfig hal_config(const Options& o, int mode_of_operation)
 {
-  synapticon_hardware::HalConfig config;
-  auto& hardware = config.hardware_parameters;
-  hardware["control_frequency"] = std::to_string(CYCLE_HZ);
-  if (!o.master_id.empty())
-  {
-    hardware["master_id"] = o.master_id;
-  }
-  if (!o.network_interface.empty())
-  {
-    hardware["network_interface"] = o.network_interface;
-  }
-  synapticon_hardware::JointSpec joint;
-  joint.name = "drive";
-  joint.parameters = { { "position", std::to_string(o.ring_position) },
-                       { "mode_of_operation", std::to_string(mode_of_operation) },
-                       { "slave_config", o.config } };
+  const synapticon_hardware::tools::DriveAddress address{ o.hal, o.config, o.master_id, o.network_interface,
+                                                          o.ring_position };
+  std::map<std::string, std::string> parameters;
   if (o.check == "read" || o.check == "timing")
   {
-    joint.parameters["energize"] = "false";
+    parameters["energize"] = "false";
   }
   const std::pair<const char*, double> values[] = { { "max_joint_torque", o.max_torque },
                                                     { "stiffness", o.stiffness },
@@ -292,79 +269,10 @@ synapticon_hardware::HalConfig hal_config(const Options& o, int mode_of_operatio
   {
     if (std::isfinite(value))
     {
-      joint.parameters[key] = std::to_string(value);
+      parameters[key] = std::to_string(value);
     }
   }
-  config.joints.push_back(joint);
-  return config;
-}
-
-/// The HAL with one drive, its bus brought up and started. Stops and releases the bus on destruction.
-class Bus
-{
-public:
-  Bus() : loader_("synapticon_hardware", "synapticon_hardware::SynapticonHalI")
-  {
-  }
-
-  bool open(const Options& o, int mode_of_operation)
-  {
-    try
-    {
-      hal_ = loader_.createSharedInstance(o.hal);
-    }
-    catch (const pluginlib::PluginlibException& e)
-    {
-      std::cerr << "Cannot load the HAL '" << o.hal << "': " << e.what() << "\n";
-      return false;
-    }
-    if (!hal_->setup(hal_config(o, mode_of_operation)))
-    {
-      std::cerr << "setup() failed\n";
-      return false;
-    }
-    brought_up_ = hal_->connect();
-    started_ = brought_up_ && hal_->start();
-    if (!started_)
-    {
-      std::cerr << "The bus did not come up\n";
-    }
-    return started_;
-  }
-
-  ~Bus()
-  {
-    if (started_)
-    {
-      hal_->stop();
-    }
-    if (brought_up_)
-    {
-      hal_->disconnect();
-    }
-  }
-
-  SynapticonHalI& hal()
-  {
-    return *hal_;
-  }
-
-private:
-  pluginlib::ClassLoader<SynapticonHalI> loader_;  // outlives the HAL it loaded
-  std::shared_ptr<SynapticonHalI> hal_;
-  bool brought_up_{ false };
-  bool started_{ false };
-};
-
-/// A command that keeps the drive where it is: NaN position holds, NaN gains and torque limit change nothing.
-DriveCommand neutral_command()
-{
-  DriveCommand command;
-  command.position = NaN;
-  command.stiffness = NaN;
-  command.damping = NaN;
-  command.max_joint_torque = NaN;
-  return command;
+  return synapticon_hardware::tools::single_drive_config(address, CYCLE_HZ, mode_of_operation, parameters);
 }
 
 void print_state(const DriveState& s)
@@ -636,8 +544,9 @@ int main(int argc, char** argv)
   const bool moves = options->check == "hold" || options->check == "move";
   int result = 1;
   {
-    Bus bus;
-    if (bus.open(*options, moves && options->impedance ? -6 : 8) && (moves || wait_for_data(bus.hal())))
+    synapticon_hardware::tools::SingleDriveBus bus;
+    if (bus.connect(options->hal, hal_config(*options, moves && options->impedance ? -6 : 8)) && bus.start() &&
+        (moves || wait_for_data(bus.hal())))
     {
       std::cout << "The drive streams its data and has no power yet\n";
       if (options->check == "read")

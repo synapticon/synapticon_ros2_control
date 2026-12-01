@@ -473,9 +473,10 @@ void warn_coarse_velocity_units(const rclcpp::Logger& logger, const std::vector<
                                       "same steps. In CSV a joint runs up to half a step faster or slower than\n"
                                       "commanded, and the velocity target of impedance mode is just as coarse.\n")
                                  .list("Joints", coarse)
-                                 .say("\nCommission these drives with a finer velocity unit, for example 0.01 rpm\n"
-                                      "(0x60A9 = 0xFEB44700). Stored values in that unit, such as the quick stop\n"
-                                      "ramp 0x6085, change meaning with it and must be set again in the same step.\n"
+                                 .say("\nCommission these drives with a finer velocity unit, for example 0.01 rpm.\n"
+                                      "Stored values in that unit, such as the quick stop ramp 0x6085, change\n"
+                                      "meaning with it. drive_commission converts them in the same step:\n"
+                                      "  ros2 run synapticon_hardware drive_commission units --to 0.01rpm\n"
                                       "See 'Velocity resolution' in NewDriveModel.md.\n")
                                  .close();
   RCLCPP_WARN(logger, "%s", report.c_str());
@@ -573,10 +574,9 @@ bool impedance_sensors_ready(const SdoReader& sdo, const rclcpp::Logger& logger,
                                       "in 0x2150:1 for impedance mode.\n")
                                  .list("0x2150:1 is 0 (None)", type_none)
                                  .list("0x2150:1 not readable (firmware? bus? ring position?)", not_read)
-                                 .say("\nFix, once per drive, with SDO downloads of your EtherCAT master:\n"
-                                      "  0x2150:1 = 1          analog input\n"
-                                      "  0x1010:1 = 0x65766173 \"save\", stores it on the drive\n"
-                                      "A drive with no physical sensor keeps all analog input coefficients at 0.\n")
+                                 .say("\nFix, once per drive without a physical sensor (stack stopped):\n"
+                                      "  ros2 run synapticon_hardware drive_commission torque-sensor\n"
+                                      "It shows the change, --apply --store writes and saves it.\n")
                                  .close();
   RCLCPP_ERROR(logger, "%s", report.c_str());
   return false;
