@@ -258,4 +258,25 @@ TEST(WriteSetpoints, ANegativeCeilingOrGainKeepsTheValueSentLast)
   EXPECT_LT(bus.output(0, ec::slot::TORQUE_OFFSET), 0.0);
 }
 
+/// A setpoint goes out as the nearest whole raw step in both directions. The torque ceiling is cut toward zero, so
+/// it never ends up above the requested one.
+TEST(WriteSetpoints, RoundsToTheNearestStepButNeverRaisesTheCeiling)
+{
+  ScriptedBus bus({ joint("a", ec::mode::IMPEDANCE) });
+  DriveCommand command;
+  command.position = 2.5;
+  command.velocity = 4.77;            // one raw step per unit while no drive units are read
+  command.max_joint_torque = 0.0027;  // Nm, 2.7 mNm
+  command.stiffness = 0.0037;         // Nm/rad, 3.7 mNm/rad
+  bus.put(0, command);
+  EXPECT_EQ(bus.output(0, ec::slot::TARGET_POSITION), 3.0);
+  EXPECT_EQ(bus.output(0, ec::slot::TARGET_VELOCITY), 5.0);
+  EXPECT_EQ(bus.output(0, ec::slot::TORQUE_LIMIT), 2.0);
+  EXPECT_EQ(bus.output(0, ec::slot::STIFFNESS), 4.0);
+
+  command.velocity = -4.77;
+  bus.put(0, command);
+  EXPECT_EQ(bus.output(0, ec::slot::TARGET_VELOCITY), -5.0);
+}
+
 }  // namespace
