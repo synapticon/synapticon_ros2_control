@@ -216,6 +216,7 @@ class TestRos2ControlPath(StackTestCase):
         the velocity readings.
         """
         start = self._position()
+        self.assertIsNotNone(start, f"no joint state of {JOINT} yet")
         self.target = (
             None  # no position loop and no target watchdog while the velocity streams
         )
