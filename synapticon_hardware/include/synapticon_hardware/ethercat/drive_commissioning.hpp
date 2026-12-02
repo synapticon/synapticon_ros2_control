@@ -65,6 +65,10 @@ std::string value_text(int64_t value, const std::string& type);
 /// True when no value of `plan` blocks it.
 bool possible(const std::vector<PlannedValue>& plan);
 
+/// True when `first` and `second` hold the same objects with the same values now. Two plans of the same change made a
+/// moment apart differ when the drive's values changed in between, for example while it boots.
+bool same_values(const std::vector<PlannedValue>& first, const std::vector<PlannedValue>& second);
+
 /// @brief Plan a change of the velocity unit of the drive at ring `position` to `new_unit`.
 ///
 /// The first entry is the unit (0x60A9) itself, then every stored value whose unit follows it, converted to the new

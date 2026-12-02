@@ -50,6 +50,8 @@ constexpr double CYCLE_HZ = 500.0;                       // bus rate of the chec
 constexpr auto OP_CHECK_TIME = std::chrono::seconds(1);  // the drive must run this long in OP without a fault
 constexpr auto DATA_WAIT = std::chrono::seconds(5);      // for the drive's first statusword after start
 constexpr uint16_t FAULT_BIT = 0x08;
+// Between the two plans of a change. Right after booting, a drive can answer with old values for a moment.
+constexpr auto SETTLE_WAIT = std::chrono::milliseconds(500);
 const ec::SdoRetry RETRY{ 5, 1.0 };  // as bring-up: a few tries while the master gets no valid answer
 
 constexpr const char* USAGE = R"(
@@ -370,6 +372,35 @@ bool store(const Options& o, const std::string& slave_config, const rclcpp::Logg
   return true;
 }
 
+/// The plan of the change `o` asks for, made twice and SETTLE_WAIT apart. Empty, with the reason in `error`, when a
+/// read fails or the drive's values changed between the two.
+std::optional<std::vector<ec::PlannedValue>> settled_plan(const ec::RetryingSdo& sdo, const Options& o,
+                                                          std::string& error)
+{
+  const uint16_t position = o.address.ring_position;
+  const auto plan_once = [&]() {
+    return o.command == "units" ? ec::plan_velocity_unit(sdo, position, *o.new_unit, error) :
+                                  ec::plan_torque_sensor(sdo, position, error);
+  };
+  const auto first = plan_once();
+  if (!first)
+  {
+    return std::nullopt;
+  }
+  std::this_thread::sleep_for(SETTLE_WAIT);
+  const auto second = plan_once();
+  if (!second)
+  {
+    return std::nullopt;
+  }
+  if (!ec::same_values(*first, *second))
+  {
+    error = "the drive's values changed between two reads. It may have just booted, run the command again.";
+    return std::nullopt;
+  }
+  return second;
+}
+
 /// units and torque-sensor: plan, and with --apply write, check and store.
 int change(const Options& o, const std::string& slave_config, const rclcpp::Logger& logger)
 {
@@ -382,8 +413,7 @@ int change(const Options& o, const std::string& slave_config, const rclcpp::Logg
   const ec::RetryingSdo sdo(ethercat->sdo_reader(), ethercat->sdo_writer(), RETRY, logger);
   const uint16_t position = o.address.ring_position;
   std::string error;
-  const auto plan = o.command == "units" ? ec::plan_velocity_unit(sdo, position, *o.new_unit, error) :
-                                           ec::plan_torque_sensor(sdo, position, error);
+  const auto plan = settled_plan(sdo, o, error);
   if (!plan)
   {
     std::cerr << "Cannot plan the change: " << error << "\n";

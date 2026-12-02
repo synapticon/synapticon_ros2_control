@@ -309,6 +309,22 @@ TEST(PlanTorqueSensor, BlocksWhenASensorGainIsSet)
   EXPECT_EQ(value_text(entry(*plan, SENSOR_GAIN).now, "float32"), "2.5");
 }
 
+TEST(SameValues, NoticesAValueThatChangedBetweenTwoPlans)
+{
+  Dictionary drive;
+  drive.put(coe::TORQUE_SENSOR_TYPE, 0, 1);
+  drive.put({ 0x2150, 2 }, 0, 1);
+  drive.put({ 0x2150, 3 }, 1, 1);
+  drive.put(SENSOR_GAIN, 0);
+  std::string error;
+  const auto first = plan_torque_sensor(drive, 0, error);
+  ASSERT_TRUE(first) << error;
+  EXPECT_TRUE(same_values(*first, *plan_torque_sensor(drive, 0, error)));
+  drive.put({ 0x2150, 3 }, 2, 1);
+  EXPECT_FALSE(same_values(*first, *plan_torque_sensor(drive, 0, error)));
+  EXPECT_FALSE(same_values(*first, {})) << "a plan with fewer objects";
+}
+
 TEST(ReadCommissioning, NamesWhatItCannotRead)
 {
   Dictionary drive = drive_in_rpm();

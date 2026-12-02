@@ -288,6 +288,13 @@ bool possible(const std::vector<PlannedValue>& plan)
   return true;
 }
 
+bool same_values(const std::vector<PlannedValue>& first, const std::vector<PlannedValue>& second)
+{
+  return std::equal(first.begin(), first.end(), second.begin(), second.end(), [](const auto& a, const auto& b) {
+    return a.object.index == b.object.index && a.object.subindex == b.object.subindex && a.now == b.now;
+  });
+}
+
 std::optional<std::vector<PlannedValue>> plan_velocity_unit(const SdoReader& sdo, uint16_t position, uint32_t new_unit,
                                                             std::string& error)
 {
