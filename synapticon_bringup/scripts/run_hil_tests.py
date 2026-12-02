@@ -108,8 +108,8 @@ def build_steps(args):
         pathlib.Path(args.robot).stem if args.robot.endswith(".yaml") else args.robot
     )
     strict = hal | {"SYNAPTICON_HIL_STRICT": "1"}
-    csp = hal | {"SYNAPTICON_HIL_MODE": "csp"}
-    csv = hal | {"SYNAPTICON_HIL_MODE": "csv"}
+    csp = hal | {"SYNAPTICON_HIL_MODE": "position"}
+    csv = hal | {"SYNAPTICON_HIL_MODE": "velocity"}
     impedance = hal | {"SYNAPTICON_HIL_MODE": "impedance"}
     steps = {
         "suite": [

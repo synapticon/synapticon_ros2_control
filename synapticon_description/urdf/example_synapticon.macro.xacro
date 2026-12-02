@@ -29,10 +29,10 @@
       ('temperature_inverter', ''), ('temperature_core', ''), ('motor_current', ''), ('joint_torque_demand', '')]}"/>
   <!-- Per mode: the commands a joint takes, and its 0x6060 value. -->
   <xacro:property name="mode_commands" value="${dict(
-      csp=[('position', '')],
-      csv=[('velocity', '')],
+      position=[('position', '')],
+      velocity=[('velocity', '')],
       impedance=[('position', ''), ('velocity', ''), ('effort', ''), ('stiffness', ''), ('damping', '')])}"/>
-  <xacro:property name="mode_numbers" value="${dict(csp=8, csv=9, impedance=-6)}"/>
+  <xacro:property name="mode_numbers" value="${dict(position=8, velocity=9, impedance=-6)}"/>
   <!-- The health of the bus as a whole, which the bus monitor reads. -->
   <xacro:property name="bus_states" value="${[
       ('link_up', 'bool'), ('slaves_responding', 'uint32'), ('al_states', 'uint8'),
@@ -71,7 +71,7 @@
     (`drive: false`) has no drive.
 
     @param joints  The `joints` list.
-    @param mode    csp, csv or impedance.
+    @param mode    position, velocity or impedance.
   -->
   <xacro:macro name="joint_blocks" params="joints mode">
     <xacro:if value="${bool(joints)}">
@@ -147,7 +147,7 @@
     @param name                  Name of the block.
     @param robot                 The robot definition, loaded.
     @param robot_config          Path of the robot definition, which the HAL reads.
-    @param mode                  Mode of every joint: csp (0x6060 = 8), csv (9) or impedance (-6).
+    @param mode                  Mode of every joint: position (CSP, 0x6060 = 8), velocity (CSV, 9) or impedance (-6).
     @param default_slave_config  slave_config of the joints that name none.
     @param hal                   ethercat_soem or ethercat_icube for real drives, mock or mock_cia402 for none.
     @param network_interface     Network interface of the drives. Left out when empty.
@@ -155,7 +155,7 @@
   <xacro:macro name="synapticon_hardware"
       params="name robot robot_config mode default_slave_config hal network_interface:=''">
     <xacro:if value="${mode not in mode_numbers}">
-      ${xacro.error('mode must be csp, csv or impedance, got ' + mode)}
+      ${xacro.error('mode must be position, velocity or impedance, got ' + mode)}
     </xacro:if>
     <ros2_control name="${name}" type="system">
       <hardware>

@@ -403,7 +403,7 @@ Every joint with a drive needs an entry. More settings are optional:
   Turning the joint axis in the URDF is the cleaner fix.
 - `mode_of_operation` sets this joint's mode, where the launch argument `mode` sets it for all.
   The joint still gets the command interfaces of the launch argument's mode.
-  So a joint in CSV (9) needs `mode:=csv` or `mode:=impedance`, which both declare the `velocity` command.
+  So a joint in CSV (9) needs `mode:=velocity` or `mode:=impedance`, which both declare the `velocity` command.
 - `stiffness`, `damping` and `max_joint_torque` override `command_defaults` for this joint.
   `max_joint_torque` is a limit of the drive, in its units, so only a joint with a drive takes one.
 
@@ -475,7 +475,7 @@ So set a target near the current position before you enable, and change it after
 ### 6.2. Velocity control (CSV)
 
 ```bash
-ros2 launch synapticon_bringup example_synapticon.launch.py robot:=2dof mode:=csv \
+ros2 launch synapticon_bringup example_synapticon.launch.py robot:=2dof mode:=velocity \
   slave_config:=/path/to/my_drive.yaml network_interface:=<interface>
 ros2 service call /drive_controller/set_drive_action synapticon_control_msgs/srv/SetDriveAction "{action: enable, dof_names: []}"
 ```
@@ -530,7 +530,7 @@ How the drives are reached, and how they are controlled:
 | `hal` | `ethercat_soem` | `ethercat_soem` or `ethercat_icube` for real drives; `mock` for none, `mock_cia402` for simulated ones that need an enable to move |
 | `network_interface` | `''` | the drives' network interface, for `ethercat_soem`; empty takes the robot definition's |
 | `slave_config` | the bundled example | for every joint that names none in the robot definition |
-| `mode` | `csp` | `csp` (8), `csv` (9) or `impedance` (-6) for every joint, with the commands and the controller of the mode |
+| `mode` | `position` | `position` (CSP, 8), `velocity` (CSV, 9) or `impedance` (-6) for every joint, with the commands and the controller of the mode |
 | `command_controller` | from the mode | the controller that takes the joint commands |
 | `launch_rviz` | `true` | shows the robot in RViz |
 

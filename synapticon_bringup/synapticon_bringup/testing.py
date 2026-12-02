@@ -43,18 +43,18 @@ def hil_hal():
 
 
 # The modes of the example launch, and their 0x6060 values.
-HIL_MODES = {"csp": 8, "csv": 9, "impedance": -6}
+HIL_MODES = {"position": 8, "velocity": 9, "impedance": -6}
 # The controller that takes the joint commands in each mode.
 COMMAND_CONTROLLERS = {
-    "csp": "forward_position_controller",
-    "csv": "forward_velocity_controller",
+    "position": "forward_position_controller",
+    "velocity": "forward_velocity_controller",
     "impedance": "motor_command_controller",
 }
 
 
 def hil_mode():
-    """The mode the hardware tests run in: SYNAPTICON_HIL_MODE (csp, csv or impedance), csp by default."""
-    mode = os.environ.get("SYNAPTICON_HIL_MODE", "") or "csp"
+    """The mode the hardware tests run in: SYNAPTICON_HIL_MODE (position, velocity or impedance), default position."""
+    mode = os.environ.get("SYNAPTICON_HIL_MODE", "") or "position"
     if mode not in HIL_MODES:
         raise ValueError(
             f"SYNAPTICON_HIL_MODE must be one of {', '.join(HIL_MODES)}, got {mode}"

@@ -15,10 +15,10 @@
 #   ros2 launch synapticon_bringup example_synapticon.launch.py mode:=impedance network_interface:=<interface>
 #   ros2 launch synapticon_bringup example_synapticon.launch.py mode:=impedance hal:=ethercat_icube
 #
-# Then move a joint, in CSP (mode:=csp, the default) with one position per joint in rad:
+# Then move a joint, in CSP (mode:=position, the default) with one position per joint in rad:
 #   ros2 topic pub --once /forward_position_controller/commands std_msgs/msg/Float64MultiArray "{data: [1.2]}"
 #
-# in CSV (mode:=csv) with one velocity per joint in rad/s:
+# in CSV (mode:=velocity) with one velocity per joint in rad/s:
 #   ros2 topic pub --once /forward_velocity_controller/commands std_msgs/msg/Float64MultiArray "{data: [0.5]}"
 #
 # or in impedance mode with a soft spring:
@@ -57,8 +57,8 @@ CONTROLLER_MANAGER_WAIT_S = "60"
 
 # The controller that takes the joint commands in each mode.
 COMMAND_CONTROLLERS = {
-    "csp": "forward_position_controller",
-    "csv": "forward_velocity_controller",
+    "position": "forward_position_controller",
+    "velocity": "forward_velocity_controller",
     "impedance": "motor_command_controller",
 }
 
@@ -122,9 +122,9 @@ def _declarations():
         ),
         (
             "mode",
-            "csp",
+            "position",
             list(COMMAND_CONTROLLERS),
-            "Mode of every joint: csp (0x6060 = 8), csv (9) or impedance (-6).",
+            "Mode of every joint: position (CSP, 0x6060 = 8), velocity (CSV, 9) or impedance (-6).",
         ),
         (
             "command_controller",

@@ -15,8 +15,8 @@ The robot that SYNAPTICON_HIL_ROBOT selects (default the 1 DOF example, or a rob
 with one joint) is brought up through the example launch on the HAL that SYNAPTICON_HIL_HAL
 names (default ethercat_soem, with its network interface in SYNAPTICON_HIL_NETWORK_INTERFACE, or
 ethercat_icube). colcon test runs it on simulated drives (mock_cia402). SYNAPTICON_HIL_MODE picks the mode:
-csp (the default), csv or impedance through the MotorCommandController. In CSV the test closes a slow position
-loop itself and sends the velocity that leads the joint to its target. It also streams one constant velocity
+position (CSP, the default), velocity (CSV) or impedance through the MotorCommandController. In CSV the test
+closes a slow position loop itself and sends the velocity that leads the joint to its target. It also streams one constant velocity
 and fails when the measured velocity is off by more than 5% plus half a step of the drive's velocity unit.
 SYNAPTICON_HIL_SLAVE_CONFIG selects the slave_config (default: the installed example config).
 
@@ -117,7 +117,7 @@ class TestRos2ControlPath(StackTestCase):
     def tearDown(self):
         """Leave the drive de-energised, and fail loudly when the drive controller refuses."""
         try:
-            if MODE == "csv":
+            if MODE == "velocity":
                 self.target = None
                 self.command_pub.publish(Float64MultiArray(data=[0.0]))
             if self._drive_state() not in (None, DriveStatus.STATE_SWITCH_ON_DISABLED):
@@ -190,7 +190,7 @@ class TestRos2ControlPath(StackTestCase):
             msg.torque_feedforward = [0.0]
             msg.stiffness = [STIFFNESS]
             msg.damping = [DAMPING]
-        elif MODE == "csv":
+        elif MODE == "velocity":
             msg = Float64MultiArray(data=[self._csv_velocity(position)])
         else:
             msg = Float64MultiArray(data=[position])
@@ -320,7 +320,7 @@ class TestRos2ControlPath(StackTestCase):
             TRACKING_TIMEOUT_S,
             f"tracking of the target {start + MOVE_RAD:.3f} rad",
         )
-        if MODE == "csv":
+        if MODE == "velocity":
             self._check_streamed_velocity(-CSV_CHECK_VELOCITY, proc_output)
 
         self._expect_accepted(SetDriveAction.Request.QUICK_STOP)

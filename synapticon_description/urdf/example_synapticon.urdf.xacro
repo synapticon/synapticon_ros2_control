@@ -18,9 +18,9 @@
 
   <!-- The robot definition: bus settings, joints and transmissions. -->
   <xacro:arg name="robot_config" default=""/>
-  <!-- Mode of every joint, with its command interfaces: csp (position), csv (velocity) or impedance, which needs a
+  <!-- Mode of every joint, with its command interfaces: position (CSP), velocity (CSV) or impedance, which needs a
        slave_config that maps the impedance objects. -->
-  <xacro:arg name="mode" default="csp"/>
+  <xacro:arg name="mode" default="position"/>
   <!-- slave_config for the joints whose entry names none. -->
   <xacro:arg name="default_slave_config" default=""/>
   <!-- The HAL below the hardware interface: ethercat_soem or ethercat_icube for drives on EtherCAT, mock (commands

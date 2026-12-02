@@ -55,7 +55,7 @@ if(BUILD_TESTING)
   isolate_launch_test(test_transmission_impedance_mock)
 
   # The hardware tests of the example launch, on simulated drives, in every mode.
-  foreach(mode csp csv impedance)
+  foreach(mode position velocity impedance)
     set(_hil_env "SYNAPTICON_HIL_HAL=mock_cia402" "SYNAPTICON_HIL_MODE=${mode}")
     add_launch_test(test/hil_ros2_control_test.py TARGET test_ros2_control_path_mock_cia402_${mode} TIMEOUT 180)
     isolate_launch_test(test_ros2_control_path_mock_cia402_${mode} ${_hil_env})

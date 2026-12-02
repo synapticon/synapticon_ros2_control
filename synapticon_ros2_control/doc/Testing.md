@@ -343,7 +343,7 @@ Along the way, the test checks that the drive's entry on `/diagnostics` follows 
 3. Run it in CSV, through `forward_velocity_controller`:
 
    ```bash
-   SYNAPTICON_HIL_MODE=csv launch_test \
+   SYNAPTICON_HIL_MODE=velocity launch_test \
      "$(ros2 pkg prefix synapticon_bringup)/share/synapticon_bringup/test/hil_ros2_control_test.py"
    ```
 
@@ -362,7 +362,7 @@ The test ends with the drive disabled and the bus released.
 
 Settings:
 
-- `SYNAPTICON_HIL_MODE` chooses the mode: `csp` (default), `csv` or `impedance`.
+- `SYNAPTICON_HIL_MODE` chooses the mode: `position` (CSP, the default), `velocity` (CSV) or `impedance`.
 - `SYNAPTICON_HIL_SLAVE_CONFIG` chooses the slave_config for the launch.
 - `SYNAPTICON_HIL_ROBOT` chooses the robot: an example robot with one joint (default `1dof`, its drive at ring
   position 0), or a robot definition file with one joint. For another drive, use a file, see
@@ -416,7 +416,7 @@ So an impedance run doubles as the commissioning check of a multi-drive setup.
    A failed bring-up fails the test at once, and lists its errors and warning blocks.
 
 `SYNAPTICON_HIL_ROBOT` defaults to `1dof`, and also takes a robot definition file.
-`SYNAPTICON_HIL_MODE=csv` runs it in CSV.
+`SYNAPTICON_HIL_MODE=velocity` runs it in CSV.
 `SYNAPTICON_HIL_HAL`, `SYNAPTICON_HIL_NETWORK_INTERFACE` and `SYNAPTICON_HIL_SLAVE_CONFIG` work as in the path test.
 `colcon test` runs this test with the 2 DOF example on simulated drives, in every mode.
 
