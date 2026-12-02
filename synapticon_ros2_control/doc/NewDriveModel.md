@@ -57,7 +57,7 @@ The ACTILINK-S is identified by the actuator, not by the drive inside it.
 
 A firmware update resets the torque sensor type `0x2150:1` to None.
 Set it again before you use impedance mode, see
-[Commission the drive for impedance](../../README.md#33-commission-the-drive-for-impedance).
+[Commission the drive for impedance](../../README.md#34-commission-the-drive-for-impedance).
 
 Generate the slave_config from the ESI file of the firmware you flashed, with the drive's own product code.
 The ACTILINK-S has product code `0x401`, the Circulo Safe Motion `0x302`.
