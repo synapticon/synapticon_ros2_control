@@ -102,29 +102,30 @@ TEST_F(SingleDrive, CspTracksASmallMove)
       << "the measured velocity is not the streamed one: is the gear ratio applied to velocities?";
 }
 
-/// CSV: a small streamed velocity is followed, and the joint stops once the target returns to zero.
+/// CSV: a small streamed velocity is followed, and the joint stops once the target returns to zero. The speed is the
+/// travel over the settled part divided by its time, which is immune to the ripple of the velocity readings.
 TEST_F(SingleDrive, CsvTracksASmallMove)
 {
   ASSERT_TRUE(start({ .mode = CSV_MODE }));
   ASSERT_NO_FATAL_FAILURE(energize());
   limit_travel(0.8);
   const double v = 0.5 * sign_;
-  double sum = 0.0;
-  int summed = 0;
+  double settled_at = 0.0;
   for (int i = 0; i < cycles(0.6); ++i)
   {
     setpoint_.velocity = v * std::min(1.0, (i + 1) / (0.2 * BENCH_RATE_HZ));
     ASSERT_NO_FATAL_FAILURE(tick());
-    if (i >= cycles(0.3))
+    if (i + 1 == cycles(0.3))
     {
-      sum += reading_.velocity;
-      ++summed;
+      settled_at = reading_.position;
     }
   }
+  const double speed = (reading_.position - settled_at) / ((cycles(0.6) - cycles(0.3)) * DT);
   setpoint_.velocity = 0.0;
   ASSERT_NO_FATAL_FAILURE(tick(cycles(0.5)));
-  // A drive with a coarse velocity unit gets the target cut to a whole unit.
-  EXPECT_NEAR(sum / summed, v, 0.1 + bench().velocity_step(0)) << "the drive did not follow the streamed velocity";
+  // The target reaches the drive rounded to a whole step of its velocity unit.
+  EXPECT_NEAR(speed, v, 0.05 * std::abs(v) + 0.5 * bench().velocity_step(0))
+      << "the drive did not follow the streamed velocity";
   EXPECT_LT(joint_speed(), 0.05) << "the joint did not stop";
 }
 

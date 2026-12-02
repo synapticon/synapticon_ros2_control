@@ -106,7 +106,7 @@ def controllers_with_fault_reaction():
 @launch_testing.markers.keep_alive
 def generate_test_description():
     """Launch the example robot in impedance mode on the HAL under test."""
-    arguments = hil_launch_arguments(ROBOT, True)
+    arguments = hil_launch_arguments(ROBOT, "impedance")
     arguments["controllers_file"] = controllers_with_fault_reaction()
     return example_test_description(arguments)
 

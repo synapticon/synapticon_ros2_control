@@ -12,11 +12,14 @@
 #   ros2 launch synapticon_bringup example_synapticon.launch.py robot:=geared hal:=mock_cia402
 #
 # On real drives, in impedance mode, through the SOEM HAL or through the EtherCAT ICube HAL:
-#   ros2 launch synapticon_bringup example_synapticon.launch.py impedance:=true network_interface:=<interface>
-#   ros2 launch synapticon_bringup example_synapticon.launch.py impedance:=true hal:=ethercat_icube
+#   ros2 launch synapticon_bringup example_synapticon.launch.py mode:=impedance network_interface:=<interface>
+#   ros2 launch synapticon_bringup example_synapticon.launch.py mode:=impedance hal:=ethercat_icube
 #
-# Then move a joint, in CSP with one position per joint in rad:
+# Then move a joint, in CSP (mode:=position, the default) with one position per joint in rad:
 #   ros2 topic pub --once /forward_position_controller/commands std_msgs/msg/Float64MultiArray "{data: [1.2]}"
+#
+# in CSV (mode:=velocity) with one velocity per joint in rad/s:
+#   ros2 topic pub --once /forward_velocity_controller/commands std_msgs/msg/Float64MultiArray "{data: [0.5]}"
 #
 # or in impedance mode with a soft spring:
 #   ros2 topic pub --once /motor_command_controller/commands synapticon_control_msgs/msg/MotorCommand \
@@ -39,8 +42,8 @@ from launch.substitutions import (
     Command,
     FindExecutable,
     LaunchConfiguration as Arg,
-    IfElseSubstitution,
     PathJoinSubstitution,
+    PythonExpression,
 )
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -51,6 +54,13 @@ from synapticon_bringup.transmissions import prepare_launch_files
 # How long the spawner waits for the controller manager. It must outlast the bring-up, which can block the controller
 # manager for readiness_timeout_s of the robot definition (20 s in the examples) until every drive streams.
 CONTROLLER_MANAGER_WAIT_S = "60"
+
+# The controller that takes the joint commands in each mode.
+COMMAND_CONTROLLERS = {
+    "position": "forward_position_controller",
+    "velocity": "forward_velocity_controller",
+    "impedance": "motor_command_controller",
+}
 
 
 def _installed(package, *path):
@@ -67,8 +77,8 @@ def _example_config(ending):
 
 def _declarations():
     """All launch arguments: name, default, allowed values and help text."""
-    command_controller = IfElseSubstitution(
-        Arg("impedance"), "motor_command_controller", "forward_position_controller"
+    command_controller = PythonExpression(
+        [repr(COMMAND_CONTROLLERS), "['", Arg("mode"), "']"]
     )
     slave_config = _installed(
         "synapticon_hardware", "config", "example_somanet_circulo_safe_motion.yaml"
@@ -111,16 +121,16 @@ def _declarations():
             "slave_config of every joint that names none in the robot definition.",
         ),
         (
-            "impedance",
-            "false",
-            ["true", "false"],
-            "true runs impedance mode (0x6060 = -6), false runs CSP.",
+            "mode",
+            "position",
+            list(COMMAND_CONTROLLERS),
+            "Mode of every joint: position (CSP, 0x6060 = 8), velocity (CSV, 9) or impedance (-6).",
         ),
         (
             "command_controller",
             command_controller,
             None,
-            "Controller that takes the joint commands.",
+            "Controller that takes the joint commands. Default: the one of the mode.",
         ),
         (
             "disable_transmissions",
@@ -180,7 +190,7 @@ def _robot_description():
     """The URDF of the example robot, made by xacro."""
     xacro_arguments = {
         "robot_config": Arg("robot_config_in_use"),
-        "impedance": Arg("impedance"),
+        "mode": Arg("mode"),
         "default_slave_config": Arg("slave_config"),
         "hal": Arg("hal"),
         "network_interface": Arg("network_interface"),

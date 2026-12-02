@@ -42,6 +42,26 @@ def hil_hal():
     return os.environ.get("SYNAPTICON_HIL_HAL", "") or "ethercat_soem"
 
 
+# The modes of the example launch, and their 0x6060 values.
+HIL_MODES = {"position": 8, "velocity": 9, "impedance": -6}
+# The controller that takes the joint commands in each mode.
+COMMAND_CONTROLLERS = {
+    "position": "forward_position_controller",
+    "velocity": "forward_velocity_controller",
+    "impedance": "motor_command_controller",
+}
+
+
+def hil_mode():
+    """The mode the hardware tests run in: SYNAPTICON_HIL_MODE (position, velocity or impedance), default position."""
+    mode = os.environ.get("SYNAPTICON_HIL_MODE", "") or "position"
+    if mode not in HIL_MODES:
+        raise ValueError(
+            f"SYNAPTICON_HIL_MODE must be one of {', '.join(HIL_MODES)}, got {mode}"
+        )
+    return mode
+
+
 def hil_robot(default):
     """The robot the hardware tests run: SYNAPTICON_HIL_ROBOT, or `default` when it is unset."""
     return os.environ.get("SYNAPTICON_HIL_ROBOT", "") or default
@@ -64,14 +84,14 @@ def robot_files(robot):
     )
 
 
-def hil_launch_arguments(robot, impedance):
+def hil_launch_arguments(robot, mode):
     """The example launch arguments of a hardware test, from its settings and the environment."""
     robot_config, controllers_file = robot_files(robot)
     arguments = {
         "robot_config": robot_config,
         "controllers_file": controllers_file,
         "hal": hil_hal(),
-        "impedance": "true" if impedance else "false",
+        "mode": mode,
         "launch_rviz": "false",
     }
     slave_config = os.environ.get("SYNAPTICON_HIL_SLAVE_CONFIG", "")

@@ -18,9 +18,9 @@ On the EtherCAT ICube HAL, with the IgH master running:
     ros2 run synapticon_bringup run_hil_tests.py --hal ethercat_icube [--robot 2dof]
 
 The steps depend on the robot. With one joint (the default 1dof): the HIL suite of the EtherCAT HAL in
-strict mode, the ros2_control path test in CSP and in impedance mode, and the bring-up test in both
-modes. With several joints, only what one drive cannot show: the suite's two-drive tests (the
-robot's first two drives), the bring-up of every drive in both modes, and the multi-joint test (a soak
+strict mode, the ros2_control path test in CSP, CSV and impedance mode, and the bring-up test in each
+mode. With several joints, only what one drive cannot show: the suite's two-drive tests (the
+robot's first two drives), the bring-up of every drive in each mode, and the multi-joint test (a soak
 of the control loop, drive actions on one named joint, a move of all joints at once, a sweep that moves one
 joint after the other, the fault reaction across joints). `--only sweep` runs just the sweep, to watch
 every joint move. --robot also takes a robot definition file, for a bench of your own: every step
@@ -108,7 +108,9 @@ def build_steps(args):
         pathlib.Path(args.robot).stem if args.robot.endswith(".yaml") else args.robot
     )
     strict = hal | {"SYNAPTICON_HIL_STRICT": "1"}
-    impedance = hal | {"SYNAPTICON_HIL_IMPEDANCE": "1"}
+    csp = hal | {"SYNAPTICON_HIL_MODE": "position"}
+    csv = hal | {"SYNAPTICON_HIL_MODE": "velocity"}
+    impedance = hal | {"SYNAPTICON_HIL_MODE": "impedance"}
     steps = {
         "suite": [
             Step(
@@ -144,11 +146,13 @@ def build_steps(args):
             )
         ],
         "path": [
-            Step("path test, CSP", ["launch_test", path_test], hal),
+            Step("path test, CSP", ["launch_test", path_test], csp),
+            Step("path test, CSV", ["launch_test", path_test], csv),
             Step("path test, impedance", ["launch_test", path_test], impedance),
         ],
         "bringup": [
-            Step(f"bring-up {robot}, CSP", ["launch_test", bringup_test], hal),
+            Step(f"bring-up {robot}, CSP", ["launch_test", bringup_test], csp),
+            Step(f"bring-up {robot}, CSV", ["launch_test", bringup_test], csv),
             Step(
                 f"bring-up {robot}, impedance",
                 ["launch_test", bringup_test],

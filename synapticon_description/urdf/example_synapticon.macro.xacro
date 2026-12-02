@@ -27,8 +27,12 @@
       ('status_word', 'uint16'), ('device_state', 'uint8'), ('mode_of_operation', 'int8'), ('error_code', 'uint16'),
       ('error_report', ''), ('slave_online', 'bool'), ('slave_al_state', 'uint8'), ('dc_link_voltage', ''),
       ('temperature_inverter', ''), ('temperature_core', ''), ('motor_current', ''), ('joint_torque_demand', '')]}"/>
-  <!-- In impedance mode a joint takes these on top of the position. -->
-  <xacro:property name="impedance_commands" value="${[('velocity', ''), ('effort', ''), ('stiffness', ''), ('damping', '')]}"/>
+  <!-- Per mode: the commands a joint takes, and its 0x6060 value. -->
+  <xacro:property name="mode_commands" value="${dict(
+      position=[('position', '')],
+      velocity=[('velocity', '')],
+      impedance=[('position', ''), ('velocity', ''), ('effort', ''), ('stiffness', ''), ('damping', '')])}"/>
+  <xacro:property name="mode_numbers" value="${dict(position=8, velocity=9, impedance=-6)}"/>
   <!-- The health of the bus as a whole, which the bus monitor reads. -->
   <xacro:property name="bus_states" value="${[
       ('link_up', 'bool'), ('slaves_responding', 'uint32'), ('al_states', 'uint8'),
@@ -62,27 +66,28 @@
     joint_blocks: one <joint> per entry of the robot definition's `joints`.
 
     Every joint reports its motion. A joint with a drive also reports the drive and takes drive actions. A joint that
-    takes commands gets the position, and in impedance mode the impedance commands. A motor behind a transmission
-    (`commanded: false`) takes none, and the output of a transmission (`drive: false`) has no drive.
+    takes commands gets those of its mode: the position in CSP, the velocity in CSV, the impedance terms in impedance
+    mode. A motor behind a transmission (`commanded: false`) takes none, and the output of a transmission
+    (`drive: false`) has no drive.
 
-    @param joints     The `joints` list.
-    @param impedance  Whether the joints run in impedance mode.
+    @param joints  The `joints` list.
+    @param mode    position, velocity or impedance.
   -->
-  <xacro:macro name="joint_blocks" params="joints impedance">
+  <xacro:macro name="joint_blocks" params="joints mode">
     <xacro:if value="${bool(joints)}">
       <xacro:property name="has_drive" value="${str(joints[0].get('drive', True)).lower() == 'true'}"/>
       <xacro:property name="takes_commands" value="${str(joints[0].get('commanded', True)).lower() == 'true'}"/>
       <joint name="${joints[0]['name']}">
         <xacro:declare kind="state" pairs="${motion_states + (drive_states if has_drive else [])}"/>
         <xacro:if value="${takes_commands}">
-          <xacro:declare kind="command" pairs="${[('position', '')] + (impedance_commands if impedance else [])}"/>
+          <xacro:declare kind="command" pairs="${mode_commands[mode]}"/>
         </xacro:if>
         <xacro:if value="${has_drive}">
           <!-- A drive action request (enable, quick stop, ...) as its code. -->
           <xacro:declare kind="command" pairs="${[('drive_action', 'uint8')]}"/>
         </xacro:if>
       </joint>
-      <xacro:joint_blocks joints="${joints[1:]}" impedance="${impedance}"/>
+      <xacro:joint_blocks joints="${joints[1:]}" mode="${mode}"/>
     </xacro:if>
   </xacro:macro>
 
@@ -142,25 +147,28 @@
     @param name                  Name of the block.
     @param robot                 The robot definition, loaded.
     @param robot_config          Path of the robot definition, which the HAL reads.
-    @param impedance             true: impedance mode (0x6060 = -6) for every joint. false: CSP (8).
+    @param mode                  Mode of every joint: position (CSP, 0x6060 = 8), velocity (CSV, 9) or impedance (-6).
     @param default_slave_config  slave_config of the joints that name none.
     @param hal                   ethercat_soem or ethercat_icube for real drives, mock or mock_cia402 for none.
     @param network_interface     Network interface of the drives. Left out when empty.
   -->
   <xacro:macro name="synapticon_hardware"
-      params="name robot robot_config impedance default_slave_config hal network_interface:=''">
+      params="name robot robot_config mode default_slave_config hal network_interface:=''">
+    <xacro:if value="${mode not in mode_numbers}">
+      ${xacro.error('mode must be position, velocity or impedance, got ' + mode)}
+    </xacro:if>
     <ros2_control name="${name}" type="system">
       <hardware>
         <plugin>synapticon_ros2_control/SynapticonSystemInterface</plugin>
         <param name="hal">${hal}</param>
         <param name="robot_config">${robot_config}</param>
         <param name="default_slave_config">${default_slave_config}</param>
-        <param name="mode_of_operation">${-6 if impedance else 8}</param>
+        <param name="mode_of_operation">${mode_numbers[mode]}</param>
         <xacro:if value="${network_interface != ''}">
           <param name="network_interface">${network_interface}</param>
         </xacro:if>
       </hardware>
-      <xacro:joint_blocks joints="${robot['joints']}" impedance="${impedance}"/>
+      <xacro:joint_blocks joints="${robot['joints']}" mode="${mode}"/>
       <xacro:transmission_blocks transmissions="${robot.get('transmissions', [])}"/>
       <gpio name="ethercat_bus">
         <xacro:declare kind="state" pairs="${bus_states}"/>

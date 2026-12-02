@@ -141,7 +141,8 @@ forward_position_controller      forward_command_controller/ForwardCommandContro
 joint_state_broadcaster          joint_state_broadcaster/JointStateBroadcaster           active
 ```
 
-In impedance mode, `motor_command_controller` takes the place of `forward_position_controller`.
+In CSV, `forward_velocity_controller` takes the place of `forward_position_controller`, in impedance mode
+`motor_command_controller`.
 A controller stuck in `inactive` usually lost its interfaces to another controller, or the hardware is not active.
 
 **Is the hardware active, and which interfaces does it export?**

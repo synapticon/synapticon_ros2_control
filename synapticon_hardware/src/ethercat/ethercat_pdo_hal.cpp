@@ -33,10 +33,17 @@ namespace
 {
 constexpr double NaN = std::numeric_limits<double>::quiet_NaN();
 
-/// `value_si` divided by the factor of its unit. With a factor of 0, the value is passed unchanged.
-double to_raw(double value_si, double si_per_raw)
+/// `value_si` in whole raw steps of `unit`, as the drive's integer objects take it: the nearest step, except for a
+/// torque limit, which is cut toward zero so that it never exceeds the requested one. With a factor of 0, the value
+/// is passed unchanged.
+double to_raw(double value_si, double si_per_raw, Unit unit)
 {
-  return si_per_raw != 0.0 ? value_si / si_per_raw : value_si;
+  if (si_per_raw == 0.0)
+  {
+    return value_si;
+  }
+  const double raw = value_si / si_per_raw;
+  return unit == Unit::TORQUE_LIMIT ? std::trunc(raw) : std::round(raw);
 }
 
 /// The array to a drive as it starts. Targets are NaN: they are not valid values, so no motion can come from them.
@@ -260,7 +267,7 @@ void EthercatPdoHal::write_setpoints(std::size_t joint, const DriveCommand& comm
     const double value_si = command.*(channel.field);
     if (is_sendable_setpoint(channel.field, value_si))  // otherwise the slot keeps the value sent last
     {
-      outputs_[joint][layout::COMMANDS + c] = to_raw(value_si, si_factor(factors, channel.extra));
+      outputs_[joint][layout::COMMANDS + c] = to_raw(value_si, si_factor(factors, channel.extra), channel.extra);
     }
   }
 }

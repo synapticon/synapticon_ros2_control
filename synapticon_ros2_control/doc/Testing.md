@@ -323,6 +323,9 @@ then:
 6. disables
 
 A watchdog cuts the voltage when the joint strays more than 0.8 rad from its commanded target.
+In CSV the test turns its position target into a velocity command itself, at most 0.5 rad/s.
+It also streams 0.3 rad/s back for 1.5 seconds, and fails when the joint runs more than 5% plus half a step of
+the drive's velocity unit off that.
 On a robot with a transmission, the test commands the output joint and switches the drive of its motor.
 Along the way, the test checks that the drive's entry on `/diagnostics` follows the enable and the quick stop.
 
@@ -337,14 +340,21 @@ Along the way, the test checks that the drive's entry on `/diagnostics` follows 
 2. Wait about 8 s.
    Right after the bus is released, the drive's mailbox is not ready for the next bring-up.
 
-3. Run it in impedance mode, through `MotorCommandController`:
+3. Run it in CSV, through `forward_velocity_controller`:
 
    ```bash
-   SYNAPTICON_HIL_IMPEDANCE=1 launch_test \
+   SYNAPTICON_HIL_MODE=velocity launch_test \
      "$(ros2 pkg prefix synapticon_bringup)/share/synapticon_bringup/test/hil_ros2_control_test.py"
    ```
 
-4. Expect `OK` at the end of each run.
+4. Wait about 8 s, then run it in impedance mode, through `MotorCommandController`:
+
+   ```bash
+   SYNAPTICON_HIL_MODE=impedance launch_test \
+     "$(ros2 pkg prefix synapticon_bringup)/share/synapticon_bringup/test/hil_ros2_control_test.py"
+   ```
+
+5. Expect `OK` at the end of each run.
    A failure names the step and the measured position, for example a target not reached within the tracking
    tolerance.
 
@@ -352,6 +362,7 @@ The test ends with the drive disabled and the bus released.
 
 Settings:
 
+- `SYNAPTICON_HIL_MODE` chooses the mode: `position` (CSP, the default), `velocity` (CSV) or `impedance`.
 - `SYNAPTICON_HIL_SLAVE_CONFIG` chooses the slave_config for the launch.
 - `SYNAPTICON_HIL_ROBOT` chooses the robot: an example robot with one joint (default `1dof`, its drive at ring
   position 0), or a robot definition file with one joint. For another drive, use a file, see
@@ -361,7 +372,7 @@ Settings:
 - `SYNAPTICON_HIL_HAL` names the HAL (default `ethercat_soem`).
   For `ethercat_icube`, run in the terminal of [With the EtherCAT ICube HAL](#with-the-ethercat-icube-hal), without `SYNAPTICON_HIL_NETWORK_INTERFACE`.
 
-`colcon test` runs this test on simulated drives (`mock_cia402`) in both modes.
+`colcon test` runs this test on simulated drives (`mock_cia402`) in every mode.
 So a change to the test or to the stack shows up before you go to the bench.
 
 ## 5. Robot bring-up test
@@ -397,7 +408,7 @@ So an impedance run doubles as the commissioning check of a multi-drive setup.
 3. Wait about 8 s, then run it in impedance mode:
 
    ```bash
-   SYNAPTICON_HIL_ROBOT=28dof SYNAPTICON_HIL_IMPEDANCE=1 launch_test \
+   SYNAPTICON_HIL_ROBOT=28dof SYNAPTICON_HIL_MODE=impedance launch_test \
      "$(ros2 pkg prefix synapticon_bringup)/share/synapticon_bringup/test/hil_bringup_test.py"
    ```
 
@@ -405,8 +416,9 @@ So an impedance run doubles as the commissioning check of a multi-drive setup.
    A failed bring-up fails the test at once, and lists its errors and warning blocks.
 
 `SYNAPTICON_HIL_ROBOT` defaults to `1dof`, and also takes a robot definition file.
+`SYNAPTICON_HIL_MODE=velocity` runs it in CSV.
 `SYNAPTICON_HIL_HAL`, `SYNAPTICON_HIL_NETWORK_INTERFACE` and `SYNAPTICON_HIL_SLAVE_CONFIG` work as in the path test.
-`colcon test` runs this test with the 2 DOF example on simulated drives, in both modes.
+`colcon test` runs this test with the 2 DOF example on simulated drives, in every mode.
 
 ## 6. Multi-joint test
 
@@ -475,13 +487,13 @@ An interrupted run exits with 1 and says how many tests did not run.
 With one joint (the default `--robot 1dof`), it runs:
 
 - the suite, in strict mode
-- the path test, in CSP and in impedance mode
-- the bring-up test, in CSP and in impedance mode
+- the path test, in CSP, CSV and impedance mode
+- the bring-up test, in CSP, CSV and impedance mode
 
 With several joints, for example `--robot 2dof` or `--robot 28dof`, it runs only what needs several drives:
 
 - the two-drive tests of the suite, on the robot's first two drives
-- the bring-up test of the whole robot, in CSP and in impedance mode
+- the bring-up test of the whole robot, in CSP, CSV and impedance mode
 - the multi-joint test of [section 6](#6-multi-joint-test)
 
 Prepare the drives as in [section 2](#2-before-any-hardware-test) first.
@@ -671,7 +683,7 @@ Run it once in CSP and once in impedance mode.
 Use a slave_config that sets `0x605A = 6`, as the example config does.
 
 1. Terminal 1, in the shell of [section 2](#2-before-any-hardware-test), launch. For impedance mode, add
-   `impedance:=true`:
+   `mode:=impedance`:
 
    ```bash
    ros2 launch synapticon_bringup example_synapticon.launch.py robot:=1dof launch_rviz:=false \

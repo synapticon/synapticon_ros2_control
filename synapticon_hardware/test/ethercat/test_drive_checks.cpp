@@ -728,6 +728,32 @@ TEST_F(DriveChecks, DecodesAMilliRpmVelocityUnit)
   EXPECT_DOUBLE_EQ(si(Unit::ANGULAR_VELOCITY), 1e-3 * RAD_PER_RPM);
 }
 
+/// A drive that counts velocity in whole rpm comes up, with a loud warning to commission a finer unit.
+TEST_F(DriveChecks, WarnsLoudlyAboutACoarseVelocityUnit)
+{
+  const synapticon_hardware::test::LogCapture log;
+  drives_.healthy_drive();
+  drives_.put(coe::GEAR_MOTOR_REVOLUTIONS, 1);  // no gear: one step is 1 rpm on the position shaft
+  ASSERT_TRUE(check({ joint() }, false));
+  EXPECT_EQ(log.count("!! COARSE VELOCITY UNIT"), 1u);
+  EXPECT_EQ(log.count("joint_1 (one step is 0.105 rad/s)"), 1u);
+}
+
+/// A milli-rpm unit, and a joint that is never powered, pass without that warning.
+TEST_F(DriveChecks, DoesNotWarnAboutAFineVelocityUnitOrAnUnpoweredJoint)
+{
+  const synapticon_hardware::test::LogCapture log;
+  drives_.healthy_drive();
+  drives_.put(coe::GEAR_MOTOR_REVOLUTIONS, 1);
+  drives_.put(coe::VELOCITY_UNIT, 0xFDB44700);  // 10^-3 rev/min
+  ASSERT_TRUE(check({ joint() }, false));
+  drives_.put(coe::VELOCITY_UNIT, 0x00B44700);
+  JointConfig unpowered = joint();
+  unpowered.energize = false;
+  ASSERT_TRUE(check({ unpowered }, false));
+  EXPECT_EQ(log.count("COARSE VELOCITY UNIT"), 0u);
+}
+
 class UnknownVelocityUnit : public DriveChecks, public ::testing::WithParamInterface<uint32_t>
 {
 };

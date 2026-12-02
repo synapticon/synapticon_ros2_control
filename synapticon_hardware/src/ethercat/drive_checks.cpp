@@ -443,6 +443,44 @@ bool scaling_usable(const rclcpp::Logger& logger, const std::vector<JointConfig>
   return true;
 }
 
+/// Coarsest velocity step that passes without a warning [rad/s on the position shaft]. 0.1 rpm units and coarser
+/// warn, 0.01 rpm units and finer pass.
+constexpr double COARSE_VELOCITY_STEP = 0.002;
+
+/// Warn loudly about joints that may be powered and whose velocity unit (0x60A9) is coarse: their velocity commands
+/// and readings move in big steps.
+void warn_coarse_velocity_units(const rclcpp::Logger& logger, const std::vector<JointConfig>& joints,
+                                const std::vector<DriveReadback>& readback)
+{
+  std::vector<std::string> coarse;
+  for (std::size_t j = 0; j < joints.size(); ++j)
+  {
+    const double step = std::abs(si_factor(readback[j].si_factors, Unit::ANGULAR_VELOCITY));
+    if (joints[j].energize && readback[j].units_known && step > COARSE_VELOCITY_STEP)
+    {
+      char entry[96];
+      std::snprintf(entry, sizeof(entry), "%s (one step is %.3g rad/s)", joints[j].name.c_str(), step);
+      coarse.push_back(entry);
+    }
+  }
+  if (coarse.empty())
+  {
+    return;
+  }
+  const std::string report = FramedReport("COARSE VELOCITY UNIT: RE-COMMISSION THE DRIVE")
+                                 .say("The velocity unit of these drives (0x60A9) only knows big steps. Velocity\n"
+                                      "commands are rounded to whole steps, and the velocity readings move in the\n"
+                                      "same steps. In CSV a joint runs up to half a step faster or slower than\n"
+                                      "commanded, and the velocity target of impedance mode is just as coarse.\n")
+                                 .list("Joints", coarse)
+                                 .say("\nCommission these drives with a finer velocity unit, for example 0.01 rpm\n"
+                                      "(0x60A9 = 0xFEB44700). Stored values in that unit, such as the quick stop\n"
+                                      "ramp 0x6085, change meaning with it and must be set again in the same step.\n"
+                                      "See 'Velocity resolution' in NewDriveModel.md.\n")
+                                 .close();
+  RCLCPP_WARN(logger, "%s", report.c_str());
+}
+
 /// What a value of 0 does, for the warning about it.
 const char* effect_of_zero(const std::string& key)
 {
@@ -837,6 +875,7 @@ bool check_drives(const SdoReader& sdo, const SdoWriter& writer, const std::vect
   {
     return false;
   }
+  warn_coarse_velocity_units(logger, joints, readback);
   // A drive holds what its last commissioning stored, so the stop settings are read, never assumed.
   check_quick_stop_reactions(sdo, logger, joints, readback);
   log_stopping_setup(sdo, logger, joints, readback);

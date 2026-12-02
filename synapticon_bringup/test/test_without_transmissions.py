@@ -286,7 +286,7 @@ def xacro_block(robot):
         "xacro",
         xacro,
         f"robot_config:={path}",
-        "impedance:=true",
+        "mode:=impedance",
         "default_slave_config:=/drives/default.yaml",
     ]
     urdf = subprocess.run(

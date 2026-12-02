@@ -15,8 +15,8 @@ SYNAPTICON_HIL_ROBOT selects the example robot (default 1dof, for example 28dof)
 robot definition file, and
 SYNAPTICON_HIL_HAL the HAL (default ethercat_soem, with its network interface in
 SYNAPTICON_HIL_NETWORK_INTERFACE, or ethercat_icube). colcon test runs it on simulated drives
-(mock_cia402). CSP by default, SYNAPTICON_HIL_IMPEDANCE=1 brings the robot up in impedance mode,
-where the EtherCAT HAL also checks the firmware version and the torque sensor of every drive.
+(mock_cia402). SYNAPTICON_HIL_MODE picks the mode: position (CSP, the default), velocity (CSV) or
+impedance. In impedance mode the EtherCAT HAL also checks the firmware version and the torque sensor of every drive.
 SYNAPTICON_HIL_SLAVE_CONFIG selects the slave_config (default: the installed example config).
 
 Checks: every drive of the robot definition streams, the bring-up prints no framed warning block,
@@ -32,24 +32,26 @@ from diagnostic_msgs.msg import DiagnosticStatus
 import launch_testing.markers
 import pytest
 from synapticon_bringup.testing import (
+    COMMAND_CONTROLLERS,
     drive_joints,
-    env_flag,
     example_joints,
     example_test_description,
+    HIL_MODES,
     hil_launch_arguments,
+    hil_mode,
     hil_robot,
     StackTestCase,
 )
 from synapticon_control_msgs.msg import DriveStatus
 
 ROBOT = hil_robot("1dof")
-IMPEDANCE = env_flag("SYNAPTICON_HIL_IMPEDANCE")
-EXPECTED_MODE = -6 if IMPEDANCE else 8
+MODE = hil_mode()
+EXPECTED_MODE = HIL_MODES[MODE]
 CONTROLLERS = (
     "drive_controller",
     "ethercat_bus_monitor_controller",
     "joint_state_broadcaster",
-    "motor_command_controller" if IMPEDANCE else "forward_position_controller",
+    COMMAND_CONTROLLERS[MODE],
 )
 STACK_TIMEOUT_S = 90.0  # must outlast the hardware's readiness_timeout_s
 STATE_TIMEOUT_S = 10.0
@@ -64,7 +66,7 @@ DRIVES = drive_joints(ROBOT)  # a transmission output has no drive
 @launch_testing.markers.keep_alive
 def generate_test_description():
     """Launch the example robot on the HAL under test."""
-    return example_test_description(hil_launch_arguments(ROBOT, IMPEDANCE))
+    return example_test_description(hil_launch_arguments(ROBOT, MODE))
 
 
 def output_lines(proc_output):

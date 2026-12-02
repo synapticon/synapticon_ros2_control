@@ -42,7 +42,7 @@ def generate_test_description():
             "robot_config": os.path.relpath(os.path.join(CONFIG, "geared_offset.yaml")),
             "controllers_file": os.path.join(CONFIG, "geared_offset_controllers.yaml"),
             "hal": "mock_cia402",
-            "impedance": "true",
+            "mode": "impedance",
             "launch_rviz": "false",
         }
     )

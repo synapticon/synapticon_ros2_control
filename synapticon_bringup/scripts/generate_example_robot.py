@@ -101,6 +101,10 @@ CONTROLLER_TYPES = {
         "forward_command_controller/ForwardCommandController",
         "commands in CSP",
     ),
+    "forward_velocity_controller": (
+        "forward_command_controller/ForwardCommandController",
+        "commands in CSV",
+    ),
     "motor_command_controller": (
         "synapticon_controllers/MotorCommandController",
         "commands in impedance mode",
@@ -155,6 +159,9 @@ def controller_data(names):
         },
         "forward_position_controller": {
             "ros__parameters": {"joints": names, "interface_name": "position"}
+        },
+        "forward_velocity_controller": {
+            "ros__parameters": {"joints": names, "interface_name": "velocity"}
         },
         "motor_command_controller": {"ros__parameters": {"joints": names}},
     }
@@ -241,7 +248,8 @@ def controller_config(name, names):
     header = (
         f"Controllers of the example robot '{name}', made by generate_example_robot.py.\n"
         f"The joint lists follow example_{name}.yaml. forward_position_controller takes one position in rad per\n"
-        "joint, motor_command_controller takes synapticon_control_msgs/MotorCommand."
+        "joint, forward_velocity_controller one velocity in rad/s per joint, and motor_command_controller takes\n"
+        "synapticon_control_msgs/MotorCommand."
     )
     return document(header, controller_data(names))
 

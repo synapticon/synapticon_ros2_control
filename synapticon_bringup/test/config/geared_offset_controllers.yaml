@@ -12,6 +12,8 @@ controller_manager:
       type: synapticon_controllers/EthercatBusMonitorController
     forward_position_controller:
       type: forward_command_controller/ForwardCommandController
+    forward_velocity_controller:
+      type: forward_command_controller/ForwardCommandController
     motor_command_controller:
       type: synapticon_controllers/MotorCommandController
 
@@ -28,6 +30,11 @@ forward_position_controller:
   ros__parameters:
     joints: [joint_1]
     interface_name: position
+
+forward_velocity_controller:
+  ros__parameters:
+    joints: [joint_1]
+    interface_name: velocity
 
 motor_command_controller:
   ros__parameters:
