@@ -59,6 +59,10 @@ def robot_data(names):
             "tries of a bring-up SDO read that gets no valid answer",
         ),
         "sdo_retry_wait_s": (Hint(1.0), "s between those tries"),
+        "units_recheck_wait_s": (
+            Hint(0.5),
+            "s between two reads of each drive's units at bring-up, 0 reads once",
+        ),
     }
     command_defaults = {
         "stiffness": (0.4, "Nm/rad"),

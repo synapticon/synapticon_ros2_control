@@ -100,6 +100,13 @@ public:
   int upload(uint16_t position, uint16_t index, uint8_t sub_index, std::vector<uint8_t>& bytes, std::size_t& size,
              uint32_t& abort_code) const override
   {
+    if (auto& early = early_answers_[{ position, index, sub_index }]; !early.empty())
+    {
+      size = std::min(early.front().size(), bytes.size());
+      std::copy_n(early.front().begin(), size, bytes.begin());
+      early.erase(early.begin());
+      return 0;
+    }
     const auto found = objects_.find({ position, index, sub_index });
     if (found == objects_.end())
     {
@@ -124,6 +131,14 @@ public:
     }
     objects_[key] = bytes;
     return 0;
+  }
+
+  /// Answer the next read of `object` with `value` instead of what the drive holds, as right after power-on.
+  void answer_once(CoeAddress object, uint32_t value, uint16_t position = 0)
+  {
+    early_answers_[{ position, object.index, object.subindex }].push_back(
+        { static_cast<uint8_t>(value), static_cast<uint8_t>(value >> 8), static_cast<uint8_t>(value >> 16),
+          static_cast<uint8_t>(value >> 24) });
   }
 
   /// Acknowledge the next `count` writes of `object` without applying them.
@@ -162,6 +177,7 @@ public:
 private:
   mutable std::map<std::tuple<uint16_t, uint16_t, uint8_t>, std::vector<uint8_t>> objects_;
   mutable std::map<std::tuple<uint16_t, uint16_t, uint8_t>, int> ignored_writes_;
+  mutable std::map<std::tuple<uint16_t, uint16_t, uint8_t>, std::vector<std::vector<uint8_t>>> early_answers_;
 };
 
 /// Healthy drives for the joints a test checks.
@@ -179,7 +195,8 @@ protected:
       }
     }
     units_.resize(joints.size());
-    return check_drives(drives_, drives_, joints, units_, rclcpp::get_logger("test_drive_checks"), readback_);
+    return check_drives(drives_, drives_, joints, units_, rclcpp::get_logger("test_drive_checks"), recheck_wait_s_,
+                        readback_);
   }
 
   /// The SI factor of joint 0 for `scale`.
@@ -191,6 +208,7 @@ protected:
   ScriptedDrives drives_;
   std::vector<DriveReadback> readback_;
   std::vector<SlaveConfigUnits> units_;  ///< per joint, empty sections unless a test sets them
+  double recheck_wait_s_{ 0.0 };         ///< units_recheck_wait_s, off unless a test sets it
 };
 
 // --- SI factors, gains and torque limit ------------------------------------------
@@ -449,6 +467,38 @@ TEST_F(DriveChecks, AMonitoredDriveWithoutAnswersComesUpRawInCsp)
   EXPECT_FALSE(readback_[0].max_torque);
   EXPECT_EQ(readback_[0].quick_stop_option_code, -1);
   EXPECT_TRUE(std::isnan(readback_[0].quick_stop_deceleration));
+}
+
+// --- Units right after power-on -------------------------------------------------------
+
+/// With the recheck on, bring-up says that it waits, and a drive whose units hold still comes up.
+TEST_F(DriveChecks, ReadsTheUnitsTwiceAndSaysWhy)
+{
+  const synapticon_hardware::test::LogCapture log;
+  recheck_wait_s_ = 0.001;
+  ASSERT_TRUE(check({ joint() }));
+  EXPECT_EQ(log.count("Reading the units of the drives again"), 1u);
+  EXPECT_NEAR(si(Unit::ANGULAR_VELOCITY), RAD_PER_RPM, 1e-15);
+}
+
+/// A drive that first reports another velocity unit, as right after power-on, is refused when it may be energised.
+TEST_F(DriveChecks, RefusesUnitsThatChangeBetweenTheTwoReads)
+{
+  const synapticon_hardware::test::LogCapture log;
+  recheck_wait_s_ = 0.001;
+  drives_.healthy_drive(0);
+  drives_.answer_once(coe::VELOCITY_UNIT, 0xFEB44700);  // 0.01 rpm for a moment, rpm after
+  EXPECT_FALSE(check({ joint() }, false));
+  EXPECT_EQ(log.count("Joint 'joint_1': the units of its drive changed between two reads"), 1u);
+  EXPECT_EQ(log.count("UNITS OF A DRIVE UNKNOWN"), 1u);
+}
+
+/// Without the recheck, the units are read once and nothing is said about it.
+TEST_F(DriveChecks, ReadsTheUnitsOnceWithoutTheRecheck)
+{
+  const synapticon_hardware::test::LogCapture log;
+  ASSERT_TRUE(check({ joint() }));
+  EXPECT_EQ(log.count("Reading the units of the drives again"), 0u);
 }
 
 // --- Torque sensor ------------------------------------------------------------------

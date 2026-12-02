@@ -66,9 +66,10 @@ protected:
   bool set_up_drives(const std::vector<JointConfig>& joints, bool quick_stop_hold, double control_frequency);
 
   /// The bring-up checks of `joints` and the `sdo_si:` entries of their slave_configs, through upload() and
-  /// download() with `retry` for transfers without a valid answer. Their results go into the arrays, the factors and
-  /// the quick stop getters. Call it while the bus is configured but not yet running. False means bring-up must stop.
-  bool check_drives(const std::vector<JointConfig>& joints, const SdoRetry& retry);
+  /// download() with `retry` for transfers without a valid answer, and the units read twice `units_recheck_wait_s`
+  /// apart (once at 0). Their results go into the arrays, the factors and the quick stop getters. Call it while the
+  /// bus is configured but not yet running. False means bring-up must stop.
+  bool check_drives(const std::vector<JointConfig>& joints, const SdoRetry& retry, double units_recheck_wait_s);
 
   /// Right after the bus reached OP: exchange process data, with controlword 0, until the drive of every joint that
   /// may be powered sends a statusword and runs the joint's mode of operation (0x6061). False after `timeout_s` or

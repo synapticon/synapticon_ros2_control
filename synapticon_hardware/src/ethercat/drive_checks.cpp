@@ -799,6 +799,50 @@ bool write_si_entries(const SdoReader& reader, const SdoWriter& writer, const rc
   return written;
 }
 
+/// The objects that set a drive's units, and the quick stop ramp, which is stored in one of them.
+constexpr CoeAddress UNIT_OBJECTS[] = { coe::VELOCITY_UNIT,          coe::FEED_CONSTANT_FEED,
+                                        coe::POSITION_ENCODER,       coe::COMMUTATION_ENCODER,
+                                        coe::ENCODER_1_RESOLUTION,   coe::ENCODER_2_RESOLUTION,
+                                        coe::RATED_TORQUE,           coe::GEAR_MOTOR_REVOLUTIONS,
+                                        coe::GEAR_SHAFT_REVOLUTIONS, coe::QUICK_STOP_DECELERATION };
+
+/// The raw UNIT_OBJECTS of one drive, each empty when its read failed.
+using UnitObjects = std::vector<std::optional<std::vector<uint8_t>>>;
+
+/// UNIT_OBJECTS of the drive of each joint, read without logging.
+std::vector<UnitObjects> read_unit_objects(const SdoReader& sdo, const rclcpp::Logger& logger,
+                                           const std::vector<JointConfig>& joints)
+{
+  std::vector<UnitObjects> objects(joints.size());
+  for (std::size_t j = 0; j < joints.size(); ++j)
+  {
+    for (const CoeAddress object : UNIT_OBJECTS)
+    {
+      uint32_t abort_code = 0;
+      objects[j].push_back(upload(sdo, logger, joints[j].position, object, sizeof(uint32_t), &abort_code));
+    }
+  }
+  return objects;
+}
+
+/// Mark as not scaled every joint whose UNIT_OBJECTS differ from `before`, with a warning.
+void refuse_changed_units(const SdoReader& sdo, const rclcpp::Logger& logger, const std::vector<JointConfig>& joints,
+                          const std::vector<UnitObjects>& before, double wait_s, std::vector<bool>& scaled)
+{
+  const auto after = read_unit_objects(sdo, logger, joints);
+  for (std::size_t j = 0; j < joints.size(); ++j)
+  {
+    if (after[j] != before[j])
+    {
+      RCLCPP_WARN(logger,
+                  "Joint '%s': the units of its drive changed between two reads %.1f s apart. The drive may have "
+                  "just been powered on: start again.",
+                  joints[j].name.c_str(), wait_s);
+      scaled[j] = false;
+    }
+  }
+}
+
 }  // namespace
 
 RetryingSdo::RetryingSdo(const SdoReader& reader, const SdoWriter& writer, const SdoRetry& retry,
@@ -856,7 +900,7 @@ std::optional<uint32_t> read_u32(const SdoReader& sdo, const rclcpp::Logger& log
 }
 
 bool check_drives(const SdoReader& sdo, const SdoWriter& writer, const std::vector<JointConfig>& joints,
-                  const std::vector<SlaveConfigUnits>& units, const rclcpp::Logger& logger,
+                  const std::vector<SlaveConfigUnits>& units, const rclcpp::Logger& logger, double units_recheck_wait_s,
                   std::vector<DriveReadback>& readback)
 {
   readback.assign(joints.size(), DriveReadback{});
@@ -864,10 +908,27 @@ bool check_drives(const SdoReader& sdo, const SdoWriter& writer, const std::vect
   {
     return false;
   }
+  const bool recheck = units_recheck_wait_s > 0.0;
+  const auto before = recheck ? read_unit_objects(sdo, logger, joints) : std::vector<UnitObjects>{};
+  if (recheck)
+  {
+    RCLCPP_WARN(logger,
+                "Reading the units of the drives again in %.1f s: right after power-on, a drive can report other "
+                "units for a moment. This works around a firmware issue (issue 98 of synapticon_ros2_control).",
+                units_recheck_wait_s);
+    std::this_thread::sleep_for(std::chrono::duration<double>(units_recheck_wait_s));
+  }
   std::vector<bool> scaled(joints.size());
   for (std::size_t j = 0; j < joints.size(); ++j)
   {
     scaled[j] = read_scaling(sdo, logger, joints[j], units.at(j).overrides, readback[j]);
+  }
+  if (recheck)
+  {
+    refuse_changed_units(sdo, logger, joints, before, units_recheck_wait_s, scaled);
+  }
+  for (std::size_t j = 0; j < joints.size(); ++j)
+  {
     readback[j].units_known = scaled[j];
   }
   if (!scaling_usable(logger, joints, scaled) || !write_si_entries(sdo, writer, logger, joints, units, readback) ||

@@ -98,6 +98,11 @@ The stack never changes a drive's commissioning. At every bring-up it reads what
 From these it converts every value into rad, rad/s and Nm, so drives with different units work side by side.
 When a drive reports something the stack does not understand, the stack refuses to power that joint and says why.
 
+Right after power-on, a drive can report other units for a moment, seen on an ACTILINK-S 8-2 with firmware 5.6.11.
+So bring-up reads them twice, `units_recheck_wait_s` apart (0.5 s, set in the `bus:` section of the robot definition),
+and warns that it does.
+A joint whose units changed in between is refused. Start the stack again.
+
 The velocity unit shows why the commissioning must be consistent.
 It sets the meaning of about a dozen values stored on the drive: the speed limit `0x6080`, the quick stop ramp
 `0x6085`, the profile velocities and some thresholds of the control loops.
