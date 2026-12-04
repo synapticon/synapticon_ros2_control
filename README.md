@@ -51,8 +51,7 @@ This HAL sits below the ros2_control hardware interface, which ros2_control itse
 
 ### 2.1. Hardware
 
-Commission each drive with a commissioning tool, for example
-[OBLAC Drives](https://www.synapticon.com/en/products/oblac-drives), before the first use.
+Each drive needs to be commissioned before the first use, see [Commission the drive](#33-commission-the-drive).
 The stack reads what it needs from the drive, its units among them, and never changes its commissioning (see
 [Commissioning and units](synapticon_ros2_control/doc/NewDriveModel.md#commissioning-and-units)).
 Detailed instructions and wiring diagrams for all the devices are in the
@@ -301,7 +300,52 @@ with the units it reads from the drive.
 With many drives on one bus, `--csp-only` gives a smaller map without the impedance objects, which leaves more room on
 the bus.
 
-### 3.3. Commission the drive for impedance
+### 3.3. Commission the drive
+
+A drive keeps its commissioning in stored settings.
+Setting up the motor itself needs [OBLAC Drives](https://www.synapticon.com/en/products/oblac-drives).
+Everything else the stack relies on, `drive_commission` sets.
+
+| Setting | Needed for | How |
+|---|---|---|
+| Motor and encoder data, commutation offset, control loop gains | every mode | OBLAC Drives. A drive delivered with its motor, such as the ACTILINK-S, comes with these set. |
+| Firmware 5.6.11 or newer | every mode | [Check the firmware](#31-check-the-firmware) |
+| Velocity unit of 0.01 rpm or finer | smooth velocities, most of all in CSV | `drive_commission units`, below |
+| Torque sensor type | impedance mode | `drive_commission torque-sensor`, see [Commission the drive for impedance](#34-commission-the-drive-for-impedance) |
+| Quick stop option, speed limit and the other values of the slave_config | every mode | Nothing to store: bring-up writes them every time, see [Generate a slave_config](#32-generate-a-slave_config) |
+
+Stop the stack first, since only one program can use the bus. `drive_commission` never gives the drive power.
+With the ICube HAL, use `--hal ethercat_icube` instead of `--network-interface`.
+Show what the drive has now:
+
+```bash
+ros2 run synapticon_hardware drive_commission show --config <slave_config> --network-interface <interface>
+```
+
+When bring-up warns about a `COARSE VELOCITY UNIT`, for example on an ACTILINK-S as delivered (whole rpm), change the
+unit.
+Power-cycle the drive first: `--store` saves every setting the drive holds, also values that another program wrote
+since the last power cycle.
+Without `--apply`, the command only shows the plan:
+
+```bash
+ros2 run synapticon_hardware drive_commission units --to 0.01rpm --apply --store \
+  --config <slave_config> --network-interface <interface>
+```
+
+On an Integro based drive such as the ACTILINK-S, prefer the ICube HAL, see
+[NewDriveModel.md](synapticon_ros2_control/doc/NewDriveModel.md#known-firmware-bug-cyclichb-with-the-soem-hal):
+
+```bash
+ros2 run synapticon_hardware drive_commission units --to 0.01rpm --apply --store \
+  --config <slave_config> --hal ethercat_icube
+```
+
+It converts every stored value that depends on the unit, such as the speed limit and the quick stop ramp.
+If a run is interrupted, power-cycle the drive: that undoes everything it wrote and did not store.
+[Velocity resolution](synapticon_ros2_control/doc/NewDriveModel.md#velocity-resolution) explains the details.
+
+### 3.4. Commission the drive for impedance
 
 Only impedance mode needs this step. CSP and CSV work without it.
 Synapticon still calls impedance mode beta.
@@ -314,17 +358,19 @@ Synapticon still calls impedance mode beta.
 | Gear ratio | 0x6091 | |
 | Encoders | motor side for commutation and velocity, output side for position | |
 
-Set the sensor type with OBLAC Drives, or with the IgH master (write, store, read back).
-Stop the stack and power-cycle the drive first: the store command saves every setting the drive holds, also the
-values that bring-up writes at every start (`sdo:` and `sdo_si:`), which would change the drive's commissioning.
+Set the sensor type with `drive_commission`, as in [Commission the drive](#33-commission-the-drive).
+Without `--apply` it only shows the change:
 
 ```bash
-ethercat download -p0 --type uint8 0x2150 1 1             # torque sensor type: Analog Input
-ethercat download -p0 --type uint32 0x1010 1 0x65766173   # store the settings on the drive
-ethercat upload -p0 --type uint8 0x2150 1                 # expected: 0x01 1
+ros2 run synapticon_hardware drive_commission torque-sensor --apply --store \
+  --config <slave_config> --network-interface <interface>
 ```
 
-### 3.4. Check the quick stop setting
+It sets the type to Analog Input with the analog gain at 0, for a drive without a physical sensor, and refuses a drive
+whose gain shows a real sensor.
+Power-cycle the drive first, as for the velocity unit.
+
+### 3.5. Check the quick stop setting
 
 What a quick stop does depends on the drive's quick stop option code (0x605A).
 The bundled configuration sets 6: brake, then stay powered and hold.

@@ -5,7 +5,7 @@ It installs these packages:
 
 | Package | Content |
 |---|---|
-| `synapticon_hardware` | `SynapticonSystemInterface` (the hardware interface), the HAL interface `SynapticonHalI`, the CiA 402 helpers, the code the EtherCAT HALs share, the slave_config generator, `MockHal` and `drive_check` |
+| `synapticon_hardware` | `SynapticonSystemInterface` (the hardware interface), the HAL interface `SynapticonHalI`, the CiA 402 helpers, the code the EtherCAT HALs share, the slave_config generator, `MockHal`, `drive_check` and `drive_commission` |
 | `synapticon_ethercat_soem` | `EthercatSoemHal`, the `SynapticonHalI` implementation on the SOEM EtherCAT master |
 | `soem_source` | The vendored [SOEM](https://github.com/OpenEtherCATsociety/SOEM) EtherCAT master library |
 | `synapticon_ethercat_icube` | `EthercatIcubeHal`, the `SynapticonHalI` implementation on the IgH EtherCAT master, through ICube's `ethercat_driver_ros2` |

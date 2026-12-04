@@ -57,7 +57,7 @@ The ACTILINK-S is identified by the actuator, not by the drive inside it.
 
 A firmware update resets the torque sensor type `0x2150:1` to None.
 Set it again before you use impedance mode, see
-[Commission the drive for impedance](../../README.md#33-commission-the-drive-for-impedance).
+[Commission the drive for impedance](../../README.md#34-commission-the-drive-for-impedance).
 
 Generate the slave_config from the ESI file of the firmware you flashed, with the drive's own product code.
 The ACTILINK-S has product code `0x401`, the Circulo Safe Motion `0x302`.
@@ -80,8 +80,10 @@ Until the firmware update, run an Integro based drive on the ICube HAL.
 
 Every new drive must be commissioned before it runs with the stack.
 Commissioning sets, among other things, the units the drive counts in.
-A commissioning tool such as OBLAC Drives keeps all values consistent with each other, so you rarely need the
-details below. They help when something does not fit.
+A commissioning tool keeps all values consistent with each other, so you rarely need the details below.
+They help when something does not fit.
+For what the stack needs, `drive_commission` is enough (see [Velocity resolution](#velocity-resolution)).
+Motor and encoder setup and the tuning of the control loops still need OBLAC Drives.
 
 The stack never changes a drive's commissioning. At every bring-up it reads what it relies on, drive by drive:
 
@@ -96,12 +98,24 @@ The stack never changes a drive's commissioning. At every bring-up it reads what
 From these it converts every value into rad, rad/s and Nm, so drives with different units work side by side.
 When a drive reports something the stack does not understand, the stack refuses to power that joint and says why.
 
+Right after power-on, a drive can report other units for a moment, seen on an ACTILINK-S 8-2 with firmware 5.6.11.
+There it lasted less than 0.35 s.
+So bring-up reads them twice, `units_recheck_wait_s` apart (0.5 s, set in the `bus:` section of the robot definition),
+and warns that it does.
+A joint whose units changed in between is refused. Start the stack again.
+A drive that reports other units for longer than the wait is not caught: raise the wait for such a drive.
+
 The velocity unit shows why the commissioning must be consistent.
 It sets the meaning of about a dozen values stored on the drive: the speed limit `0x6080`, the quick stop ramp
 `0x6085`, the profile velocities and some thresholds of the control loops.
 The Circulo Safe Motion counts in milli-rpm, the ACTILINK-S 8-2 in rpm.
 So a quick stop deceleration of 5000 is a gentle ramp on one and 1000 times as hard on the other.
 Change a unit only with a commissioning tool, which converts the values that depend on it too.
+Show what the stack reads from a drive with:
+
+```bash
+ros2 run synapticon_hardware drive_commission show --config <slave_config> --network-interface <interface>
+```
 
 ### Velocity resolution
 
@@ -119,12 +133,42 @@ When one step is coarser than 0.002 rad/s on a joint that may be powered, bring-
 ```
 
 Such a drive works, but in CSV it runs up to half a step faster or slower than commanded.
-Commission it with a finer velocity unit, for example 0.01 rpm (`0x60A9 = 0xFEB44700`), and convert the values that
-depend on the unit with it, as described above.
-An ACTILINK-S 8-2 on firmware 5.6.11 faults once (`0x6320`, error report `UsOvf...`) on the first OP after a change to
-a finer unit.
-A fault reset clears it, and the drive then runs with the new unit.
+Commission it with a finer velocity unit, for example 0.01 rpm.
 With a finer unit, the velocity readings show the joint's real ripple, which whole rpm rounds away.
+
+`drive_commission units` changes the unit together with every stored value that depends on it, such as the speed
+limit `0x6080` and the quick stop ramp `0x6085`.
+It never powers the drive. Stop the stack first, since only one program can use the bus.
+With the ICube HAL, use `--hal ethercat_icube` instead of `--network-interface`.
+
+1. Power-cycle the drive, so that its working memory holds only what it has stored.
+   The last step saves everything the drive holds.
+2. Look at the plan. Nothing is written yet:
+
+   ```bash
+   ros2 run synapticon_hardware drive_commission units --to 0.01rpm \
+     --config <slave_config> --network-interface <interface>
+   ```
+
+   Each line shows a value now and after the change.
+   A line marked `!!` blocks the change, for example a value that no longer fits its object.
+   An object the drive does not have shows `-` and is not converted.
+   The list follows the ESI of firmware 5.6.11, where the control loop gains have fixed units and stay as they are.
+   For newer firmware, check its ESI for further objects whose unit follows `0x60A9`.
+3. Write and save it:
+
+   ```bash
+   ros2 run synapticon_hardware drive_commission units --to 0.01rpm --apply --store \
+     --config <slave_config> --network-interface <interface>
+   ```
+
+   The tool writes the values, reads each one back, and runs the bus in OP for a second without power.
+   It saves only when the drive runs there without a fault.
+   Some drives fault once on the first OP after a finer velocity unit, for example an ACTILINK-S 8-2 on firmware
+   5.6.11 (`0x6320`, error report `UsOvf...`).
+   The tool then resets the fault and checks again.
+   When the drive still faults, nothing is saved, and a power cycle brings the old unit back.
+4. Start the stack. The coarse unit warning is gone.
 
 **Values in the slave_config.**
 A value whose unit depends on the drive goes into the `sdo_si:` list, in SI units: velocities and positions on the shaft
