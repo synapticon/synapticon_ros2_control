@@ -493,6 +493,19 @@ TEST_F(DriveChecks, RefusesUnitsThatChangeBetweenTheTwoReads)
   EXPECT_EQ(log.count("UNITS OF A DRIVE UNKNOWN"), 1u);
 }
 
+/// A joint that never gets power still comes up, but with raw states instead of factors from distrusted units.
+TEST_F(DriveChecks, GivesAnUnpoweredJointWithChangedUnitsRawStates)
+{
+  recheck_wait_s_ = 0.001;
+  drives_.healthy_drive(0);
+  drives_.answer_once(coe::VELOCITY_UNIT, 0xFEB44700);
+  JointConfig unpowered = joint();
+  unpowered.energize = false;
+  ASSERT_TRUE(check({ unpowered }, false));
+  EXPECT_FALSE(readback_[0].units_known);
+  EXPECT_EQ(si(Unit::ANGULAR_VELOCITY), 1.0);
+}
+
 /// Without the recheck, the units are read once and nothing is said about it.
 TEST_F(DriveChecks, ReadsTheUnitsOnceWithoutTheRecheck)
 {

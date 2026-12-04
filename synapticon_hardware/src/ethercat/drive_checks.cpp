@@ -825,9 +825,11 @@ std::vector<UnitObjects> read_unit_objects(const SdoReader& sdo, const rclcpp::L
   return objects;
 }
 
-/// Mark as not scaled every joint whose UNIT_OBJECTS differ from `before`, with a warning.
+/// Mark as not scaled every joint whose UNIT_OBJECTS differ from `before`, with a warning, and drop the SI factors
+/// read from them.
 void refuse_changed_units(const SdoReader& sdo, const rclcpp::Logger& logger, const std::vector<JointConfig>& joints,
-                          const std::vector<UnitObjects>& before, double wait_s, std::vector<bool>& scaled)
+                          const std::vector<UnitObjects>& before, double wait_s, std::vector<bool>& scaled,
+                          std::vector<DriveReadback>& readback)
 {
   const auto after = read_unit_objects(sdo, logger, joints);
   for (std::size_t j = 0; j < joints.size(); ++j)
@@ -839,6 +841,7 @@ void refuse_changed_units(const SdoReader& sdo, const rclcpp::Logger& logger, co
                   "just been powered on: start again.",
                   joints[j].name.c_str(), wait_s);
       scaled[j] = false;
+      readback[j].si_factors = UNREAD_SI_FACTORS;
     }
   }
 }
@@ -925,7 +928,7 @@ bool check_drives(const SdoReader& sdo, const SdoWriter& writer, const std::vect
   }
   if (recheck)
   {
-    refuse_changed_units(sdo, logger, joints, before, units_recheck_wait_s, scaled);
+    refuse_changed_units(sdo, logger, joints, before, units_recheck_wait_s, scaled, readback);
   }
   for (std::size_t j = 0; j < joints.size(); ++j)
   {
