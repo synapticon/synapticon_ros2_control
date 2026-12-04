@@ -38,15 +38,18 @@ struct VelocityDependent
   const char* type;
   /// The value is in velocity units only with the cascaded position controller, and in mNm otherwise.
   bool cascaded_only{ false };
+  /// Bring-up relies on it, so a drive without it cannot change its unit.
+  bool required{ false };
 };
 
 /// The stored objects that follow the velocity unit: velocities, and accelerations in velocity units per second.
-/// Live values (actual, demand, target) are left out, as they are not stored.
+/// Live values (actual, demand, target) are left out, as they are not stored. The list matches the ESI of firmware
+/// 5.6.11, which gives the control loop gains in fixed units (rpm and mNm), not in the velocity unit.
 constexpr VelocityDependent VELOCITY_DEPENDENTS[] = {
   { { 0x606D, 0 }, "velocity window", "uint16" },
   { { 0x606F, 0 }, "velocity threshold", "uint16" },
   { { 0x607F, 0 }, "max profile velocity", "uint32" },
-  { { 0x6080, 0 }, "max motor speed", "uint32" },
+  { { 0x6080, 0 }, "max motor speed", "uint32", false, true },
   { { 0x6081, 0 }, "profile velocity", "uint32" },
   { { 0x6082, 0 }, "end velocity", "uint32" },
   { { 0x6099, 1 }, "homing speed, search for switch", "uint32" },
@@ -56,7 +59,7 @@ constexpr VelocityDependent VELOCITY_DEPENDENTS[] = {
   { { 0x2018, 1 }, "velocity following error window", "uint16" },
   { { 0x6083, 0 }, "profile acceleration", "uint32" },
   { { 0x6084, 0 }, "profile deceleration", "uint32" },
-  { { 0x6085, 0 }, "quick stop deceleration", "uint32" },
+  { { 0x6085, 0 }, "quick stop deceleration", "uint32", false, true },
   { { 0x609A, 0 }, "homing acceleration", "uint32" },
   { { 0x60C5, 0 }, "max acceleration", "uint32" },
   { { 0x60C6, 0 }, "max deceleration", "uint32" },
@@ -155,7 +158,7 @@ int64_t type_max(const std::string& type)
 /// The plan for one stored velocity-dependent value: `now` times `factor`, unless it stays or blocks.
 PlannedValue convert(const VelocityDependent& entry, int64_t now, double factor, bool cascaded)
 {
-  PlannedValue value{ entry.object, entry.name, entry.type, now, now, "", false };
+  PlannedValue value{ entry.object, entry.name, entry.type, now, now, "", false, true };
   if (entry.cascaded_only && !cascaded)
   {
     value.note = "stays: in mNm with the simple PID position controller (0x2002)";
@@ -193,6 +196,42 @@ std::string shown(const SdoReader& sdo, uint16_t position, CoeAddress object, co
   std::string error;
   const auto value = read_value(sdo, position, object, type, missing, error);
   return value ? value_text(*value, type) : (missing ? "not on this drive" : "not readable");
+}
+
+std::string hex_code(uint16_t code)
+{
+  char text[8];
+  std::snprintf(text, sizeof(text), "0x%04X", code);
+  return text;
+}
+
+/// The OP check of `steps`, with one fault reset. True when the drive runs.
+bool runs_in_op(const ChangeSteps& steps, std::ostream& out, std::ostream& err)
+{
+  uint16_t error_code = 0;
+  OpCheck result = steps.run_in_op(error_code);
+  if (result == OpCheck::FAULT)
+  {
+    out << "The drive faulted in OP (error code " << hex_code(error_code) << "). Resetting the fault and checking "
+        << "again.\n";
+    std::string error;
+    if (!steps.reset_fault(error))
+    {
+      err << error << "\n";
+      return false;
+    }
+    result = steps.run_in_op(error_code);
+  }
+  if (result == OpCheck::FAULT)
+  {
+    err << "The drive faults in OP again with error code " << hex_code(error_code)
+        << ": it does not accept its settings.\n";
+  }
+  else if (result == OpCheck::NO_RUN)
+  {
+    err << "The drive did not run in OP, so its settings are not confirmed.\n";
+  }
+  return result == OpCheck::RUNS;
 }
 
 /// The firmware version string (0x100A), or "not readable".
@@ -291,7 +330,8 @@ bool possible(const std::vector<PlannedValue>& plan)
 bool same_values(const std::vector<PlannedValue>& first, const std::vector<PlannedValue>& second)
 {
   return std::equal(first.begin(), first.end(), second.begin(), second.end(), [](const auto& a, const auto& b) {
-    return a.object.index == b.object.index && a.object.subindex == b.object.subindex && a.now == b.now;
+    return a.object.index == b.object.index && a.object.subindex == b.object.subindex && a.now == b.now &&
+           a.on_drive == b.on_drive;
   });
 }
 
@@ -318,12 +358,15 @@ std::optional<std::vector<PlannedValue>> plan_velocity_unit(const SdoReader& sdo
   const auto strategy = read_value(sdo, position, POSITION_CONTROL_STRATEGY, "uint16", missing, error);
   const bool cascaded = strategy == CASCADED_POSITION_CONTROL;
 
-  std::vector<PlannedValue> plan{ { coe::VELOCITY_UNIT, "velocity unit", "uint32", *unit, new_unit, "", false } };
+  std::vector<PlannedValue> plan{ { coe::VELOCITY_UNIT, "velocity unit", "uint32", *unit, new_unit, "", false, true } };
   for (const auto& entry : VELOCITY_DEPENDENTS)
   {
     const auto now = read_value(sdo, position, entry.object, entry.type, missing, error);
     if (!now && missing)
     {
+      plan.push_back({ entry.object, entry.name, entry.type, 0, 0, "", entry.required, false });
+      plan.back().note =
+          entry.required ? "the drive does not answer it, but bring-up needs it" : "not on this drive, not converted";
       continue;
     }
     if (!now)
@@ -354,7 +397,7 @@ std::optional<std::vector<PlannedValue>> plan_torque_sensor(const SdoReader& sdo
     {
       return std::nullopt;
     }
-    PlannedValue value{ setting.object, setting.name, setting.type, *now, setting.value, "", false };
+    PlannedValue value{ setting.object, setting.name, setting.type, *now, setting.value, "", false, true };
     if (setting.object.index == SENSOR_GAIN.index && setting.object.subindex == SENSOR_GAIN.subindex && value.changes())
     {
       value.planned = value.now;
@@ -436,6 +479,51 @@ bool store_settings(const SdoWriter& writer, uint16_t position, std::string& err
     error = text;
     return false;
   }
+  return true;
+}
+
+bool commit_change(const std::vector<PlannedValue>& plan, bool store, const ChangeSteps& steps, std::ostream& out,
+                   std::ostream& err)
+{
+  const bool changes = std::any_of(plan.begin(), plan.end(), [](const auto& value) { return value.changes(); });
+  if (!changes && !store)
+  {
+    out << "The drive already has these settings, nothing to change.\n";
+    return true;
+  }
+  std::string error;
+  if (!changes)
+  {
+    out << "The drive already holds these settings. Checking and storing them.\n";
+  }
+  else if (!steps.apply(error))
+  {
+    err << "Applying failed: " << error << "\nPower-cycle the drive to undo what was written.\n";
+    return false;
+  }
+  else
+  {
+    out << "Written to the drive's working memory. A power cycle undoes it.\n";
+  }
+  if (steps.run_in_op)
+  {
+    if (!runs_in_op(steps, out, err))
+    {
+      err << "Nothing was stored. Power-cycle the drive to undo the change.\n";
+      return false;
+    }
+    out << "The drive runs in OP with these settings.\n";
+  }
+  if (!store)
+  {
+    return true;
+  }
+  if (!steps.store(error))
+  {
+    err << error << "\n";
+    return false;
+  }
+  out << "Stored: the drive keeps these settings after a power cycle.\n";
   return true;
 }
 

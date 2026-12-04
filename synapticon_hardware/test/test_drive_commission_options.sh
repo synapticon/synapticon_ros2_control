@@ -28,6 +28,7 @@ expect 2 units --to 0.01rpm --store --hal mock_cia402
 expect 2 show --apply --hal mock_cia402
 expect 2 show --to rpm --hal mock_cia402
 expect 2 show --ring-position 65536 --hal mock_cia402
+expect 2 torque-sensor --to rpm --hal mock_cia402
 expect 2 show
 expect 1 show --hal mock_cia402
 expect 1 units --to 0.01rpm --apply --hal mock_cia402

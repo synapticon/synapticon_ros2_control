@@ -333,7 +333,16 @@ ros2 run synapticon_hardware drive_commission units --to 0.01rpm --apply --store
   --config <slave_config> --network-interface <interface>
 ```
 
+On an Integro based drive such as the ACTILINK-S, prefer the ICube HAL, see
+[NewDriveModel.md](synapticon_ros2_control/doc/NewDriveModel.md#known-firmware-bug-cyclichb-with-the-soem-hal):
+
+```bash
+ros2 run synapticon_hardware drive_commission units --to 0.01rpm --apply --store \
+  --config <slave_config> --hal ethercat_icube
+```
+
 It converts every stored value that depends on the unit, such as the speed limit and the quick stop ramp.
+If a run is interrupted, power-cycle the drive: that undoes everything it wrote and did not store.
 [Velocity resolution](synapticon_ros2_control/doc/NewDriveModel.md#velocity-resolution) explains the details.
 
 ### 3.4. Commission the drive for impedance

@@ -99,9 +99,11 @@ From these it converts every value into rad, rad/s and Nm, so drives with differ
 When a drive reports something the stack does not understand, the stack refuses to power that joint and says why.
 
 Right after power-on, a drive can report other units for a moment, seen on an ACTILINK-S 8-2 with firmware 5.6.11.
+There it lasted less than 0.35 s.
 So bring-up reads them twice, `units_recheck_wait_s` apart (0.5 s, set in the `bus:` section of the robot definition),
 and warns that it does.
 A joint whose units changed in between is refused. Start the stack again.
+A drive that reports other units for longer than the wait is not caught: raise the wait for such a drive.
 
 The velocity unit shows why the commissioning must be consistent.
 It sets the meaning of about a dozen values stored on the drive: the speed limit `0x6080`, the quick stop ramp
@@ -150,6 +152,9 @@ With the ICube HAL, use `--hal ethercat_icube` instead of `--network-interface`.
 
    Each line shows a value now and after the change.
    A line marked `!!` blocks the change, for example a value that no longer fits its object.
+   An object the drive does not have shows `-` and is not converted.
+   The list follows the ESI of firmware 5.6.11, where the control loop gains have fixed units and stay as they are.
+   For newer firmware, check its ESI for further objects whose unit follows `0x60A9`.
 3. Write and save it:
 
    ```bash

@@ -75,6 +75,7 @@ SingleDriveBus::~SingleDriveBus()
 
 bool SingleDriveBus::connect(const std::string& plugin, const HalConfig& config)
 {
+  close();
   try
   {
     hal_ = loader_.createSharedInstance(plugin);

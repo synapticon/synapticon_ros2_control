@@ -5,10 +5,12 @@
 /// @file
 /// @brief The commissioning changes of the drive_commission tool, against a scripted object dictionary.
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <map>
 #include <set>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -122,6 +124,12 @@ Dictionary drive_in_rpm()
   return drive;
 }
 
+/// The number of objects of `plan` the drive has.
+std::size_t on_drive(const std::vector<PlannedValue>& plan)
+{
+  return std::count_if(plan.begin(), plan.end(), [](const auto& value) { return value.on_drive; });
+}
+
 const PlannedValue& entry(const std::vector<PlannedValue>& plan, CoeAddress object)
 {
   for (const auto& value : plan)
@@ -162,7 +170,9 @@ TEST(PlanVelocityUnit, ConvertsTheValuesThatFollowTheUnit)
   EXPECT_EQ(entry(*plan, coe::QUICK_STOP_DECELERATION).planned, 500000);
   EXPECT_EQ(entry(*plan, VELOCITY_WINDOW).planned, 2000);
   EXPECT_FALSE(entry(*plan, INTEGRAL_LIMIT).changes());
-  EXPECT_EQ(plan->size(), 5u) << "objects the drive does not have stay out of the plan";
+  EXPECT_EQ(on_drive(*plan), 5u);
+  const auto& absent = entry(*plan, { 0x607F, 0 });
+  EXPECT_FALSE(absent.on_drive || absent.changes() || absent.blocks) << "an object the drive lacks is only shown";
 }
 
 /// SOMANET firmware answers some objects it lacks with a general error instead of "no object".
@@ -173,10 +183,26 @@ TEST(PlanVelocityUnit, LeavesOutObjectsTheDriveAnswersWithAGeneralError)
   std::string error;
   const auto plan = plan_velocity_unit(drive, 0, CENTI_RPM, error);
   ASSERT_TRUE(plan) << error;
-  EXPECT_EQ(plan->size(), 5u);
+  EXPECT_EQ(on_drive(*plan), 5u);
+  EXPECT_EQ(entry(*plan, { 0x607F, 0 }).note, "not on this drive, not converted");
 
   drive.abort_reads({ 0x607F, 0 }, 0x06010000);  // read-only access: a real refusal, not a missing object
   EXPECT_FALSE(plan_velocity_unit(drive, 0, CENTI_RPM, error));
+}
+
+/// Bring-up relies on the speed limit and the quick stop ramp, so they must convert with the unit.
+TEST(PlanVelocityUnit, BlocksWhenTheDriveLacksTheSpeedLimitOrTheQuickStopRamp)
+{
+  for (const CoeAddress required : { MAX_MOTOR_SPEED, coe::QUICK_STOP_DECELERATION })
+  {
+    Dictionary drive = drive_in_rpm();
+    drive.abort_reads(required, 0x08000000);
+    std::string error;
+    const auto plan = plan_velocity_unit(drive, 0, CENTI_RPM, error);
+    ASSERT_TRUE(plan) << error;
+    EXPECT_FALSE(possible(*plan));
+    EXPECT_TRUE(entry(*plan, required).blocks);
+  }
 }
 
 TEST(PlanVelocityUnit, BlocksAValueThatNoLongerFits)
@@ -323,6 +349,107 @@ TEST(SameValues, NoticesAValueThatChangedBetweenTwoPlans)
   drive.put({ 0x2150, 3 }, 2, 1);
   EXPECT_FALSE(same_values(*first, *plan_torque_sensor(drive, 0, error)));
   EXPECT_FALSE(same_values(*first, {})) << "a plan with fewer objects";
+}
+
+/// @brief Steps of commit_change() that record their calls and answer as scripted.
+struct RecordedSteps
+{
+  std::vector<std::string> calls;
+  std::vector<OpCheck> runs{ OpCheck::RUNS };  ///< answers of the OP checks, in order, the last one repeated
+  bool store_works{ true };
+  std::ostringstream out, err;
+
+  ChangeSteps steps(bool op_check)
+  {
+    ChangeSteps s;
+    s.apply = [this](std::string&) { return record("apply", true); };
+    s.reset_fault = [this](std::string&) { return record("reset", true); };
+    s.store = [this](std::string& error) {
+      error = "the drive did not store its settings";
+      return record("store", store_works);
+    };
+    if (op_check)
+    {
+      s.run_in_op = [this](uint16_t& error_code) {
+        calls.push_back("op");
+        error_code = 0x6320;
+        const OpCheck result = runs.front();
+        if (runs.size() > 1)
+        {
+          runs.erase(runs.begin());
+        }
+        return result;
+      };
+    }
+    return s;
+  }
+
+  bool record(const std::string& call, bool works)
+  {
+    calls.push_back(call);
+    return works;
+  }
+};
+
+using Calls = std::vector<std::string>;
+
+/// A plan whose unit changes, or one that changes nothing.
+std::vector<PlannedValue> unit_plan(bool changes)
+{
+  return { { coe::VELOCITY_UNIT, "velocity unit", "uint32", RPM, changes ? CENTI_RPM : RPM, "", false, true } };
+}
+
+TEST(CommitChange, AppliesChecksInOpAndStores)
+{
+  RecordedSteps drive;
+  EXPECT_TRUE(commit_change(unit_plan(true), true, drive.steps(true), drive.out, drive.err));
+  EXPECT_EQ(drive.calls, (Calls{ "apply", "op", "store" }));
+}
+
+/// Working memory may hold an earlier --apply that was never stored.
+TEST(CommitChange, StoresWhenThePlanChangesNothing)
+{
+  RecordedSteps drive;
+  EXPECT_TRUE(commit_change(unit_plan(false), true, drive.steps(true), drive.out, drive.err));
+  EXPECT_EQ(drive.calls, (Calls{ "op", "store" }));
+
+  RecordedSteps sensor;
+  EXPECT_TRUE(commit_change(unit_plan(false), true, sensor.steps(false), sensor.out, sensor.err));
+  EXPECT_EQ(sensor.calls, (Calls{ "store" }));
+}
+
+TEST(CommitChange, DoesNothingWithoutChangeOrStore)
+{
+  RecordedSteps drive;
+  EXPECT_TRUE(commit_change(unit_plan(false), false, drive.steps(true), drive.out, drive.err));
+  EXPECT_TRUE(drive.calls.empty());
+}
+
+TEST(CommitChange, ResetsAFaultOnceAndChecksAgain)
+{
+  RecordedSteps drive;
+  drive.runs = { OpCheck::FAULT, OpCheck::RUNS };
+  EXPECT_TRUE(commit_change(unit_plan(true), true, drive.steps(true), drive.out, drive.err));
+  EXPECT_EQ(drive.calls, (Calls{ "apply", "op", "reset", "op", "store" }));
+  EXPECT_NE(drive.out.str().find("error code 0x6320"), std::string::npos);
+}
+
+TEST(CommitChange, NeverStoresWhenTheDriveFaultsAgain)
+{
+  RecordedSteps drive;
+  drive.runs = { OpCheck::FAULT };
+  EXPECT_FALSE(commit_change(unit_plan(true), true, drive.steps(true), drive.out, drive.err));
+  EXPECT_EQ(drive.calls, (Calls{ "apply", "op", "reset", "op" }));
+  EXPECT_NE(drive.err.str().find("Nothing was stored"), std::string::npos);
+}
+
+TEST(CommitChange, FailsWhenTheStoreFails)
+{
+  RecordedSteps drive;
+  drive.store_works = false;
+  EXPECT_FALSE(commit_change(unit_plan(true), true, drive.steps(false), drive.out, drive.err));
+  EXPECT_NE(drive.err.str().find("did not store"), std::string::npos);
+  EXPECT_EQ(drive.out.str().find("Stored"), std::string::npos);
 }
 
 TEST(ReadCommissioning, NamesWhatItCannotRead)

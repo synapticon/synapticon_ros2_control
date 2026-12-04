@@ -12,7 +12,9 @@
 /// memory, so a power cycle undoes it until store_settings() saves it.
 
 #include <cstdint>
+#include <functional>
 #include <optional>
+#include <ostream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -50,8 +52,9 @@ struct PlannedValue
   std::string type;  ///< `uint8` to `uint32`, `int8` to `int32` or `float32`
   int64_t now{ 0 };
   int64_t planned{ 0 };
-  std::string note;      ///< why the value stays or cannot change, empty otherwise
-  bool blocks{ false };  ///< the change must not go ahead because of this value
+  std::string note;       ///< why the value stays or cannot change, empty otherwise
+  bool blocks{ false };   ///< the change must not go ahead because of this value
+  bool on_drive{ true };  ///< false when the drive does not have the object, which then stays out of the change
 
   bool changes() const
   {
@@ -72,7 +75,9 @@ bool same_values(const std::vector<PlannedValue>& first, const std::vector<Plann
 /// @brief Plan a change of the velocity unit of the drive at ring `position` to `new_unit`.
 ///
 /// The first entry is the unit (0x60A9) itself, then every stored value whose unit follows it, converted to the new
-/// unit and rounded. Objects the drive does not have are left out. A value at the largest number of its type means
+/// unit and rounded. Objects the drive does not have stay in the plan, marked, and are not written. The speed limit
+/// (0x6080) and the quick stop ramp (0x6085) block the change when the drive does not have them, as bring-up relies on
+/// them. A value at the largest number of its type means
 /// "no limit" and stays. The position loop integral limits follow the velocity unit only with the cascaded position
 /// controller, and stay otherwise. A value blocks the change when it no longer fits its type, rounds to 0 or moves by
 /// more than one percent. Empty, with the reason in `error`, when a read fails or the drive's unit is not understood.
@@ -97,6 +102,35 @@ bool reset_fault(const SdoWriter& writer, uint16_t position, std::string& error)
 
 /// Make the drive at ring `position` store every setting it holds (0x1010:1). False with the reason in `error`.
 bool store_settings(const SdoWriter& writer, uint16_t position, std::string& error);
+
+/// How a run of the bus in OP went, without power.
+enum class OpCheck
+{
+  RUNS,    ///< the drive streamed without a fault
+  FAULT,   ///< the drive faulted
+  NO_RUN,  ///< the bus did not start or the drive sent no data
+};
+
+/// @brief The steps on the drive that commit_change() takes, each on a connection of its own. A step that fails
+/// returns false with the reason in `error`.
+struct ChangeSteps
+{
+  std::function<bool(std::string& error)> apply;  ///< write the plan to the drive's working memory
+  /// Run the bus in OP without power and close it, with the error code in `error_code` on a fault. Empty for a change
+  /// that needs no OP check.
+  std::function<OpCheck(uint16_t& error_code)> run_in_op;
+  std::function<bool(std::string& error)> reset_fault;
+  std::function<bool(std::string& error)> store;
+};
+
+/// @brief Commit a possible `plan`: write what it changes, check that the drive runs with it in OP, and with `store`
+/// save the drive's settings.
+///
+/// With `store`, the settings are checked and saved even when the plan changes nothing, since the drive's working
+/// memory may hold an earlier change that was never saved. A fault in OP is reset once and checked again. Progress
+/// goes to `out`, failures to `err`. True when every step worked.
+bool commit_change(const std::vector<PlannedValue>& plan, bool store, const ChangeSteps& steps, std::ostream& out,
+                   std::ostream& err);
 
 /// @brief The commissioning the stack relies on, as name and value pairs for a table: firmware, units, encoders,
 /// gear ratio, rated torque, how the drive stops, the torque sensor and the brake. Values that cannot be read say so.

@@ -51,7 +51,8 @@ public:
   SingleDriveBus(const SingleDriveBus&) = delete;
   SingleDriveBus& operator=(const SingleDriveBus&) = delete;
 
-  /// Load the HAL `plugin`, set it up with `config` and connect the bus. Says on stderr what failed.
+  /// Load the HAL `plugin`, set it up with `config` and connect the bus, after closing an earlier connection. Says on
+  /// stderr what failed.
   bool connect(const std::string& plugin, const HalConfig& config);
 
   /// Start the connected bus. Says on stderr when it failed.
