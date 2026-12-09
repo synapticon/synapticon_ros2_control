@@ -4,7 +4,8 @@
   <name>synapticon_gazebo</name>
   <version>0.3.0</version>
   <description>
-    HAL for simulated CiA 402 drives whose joints move in Gazebo: the HAL plugin and its tests.
+    HAL for simulated CiA 402 drives whose joints move in Gazebo: the HAL plugin, an example robot with one drive,
+    its launch file and its tests.
   </description>
   <maintainer email="jennifer.buehler@b-robotized.com">Jennifer Buehler</maintainer>
   <maintainer email="timotej.gaspar@b-robotized.com">Timotej Gaspar</maintainer>
@@ -23,7 +24,23 @@
   <depend condition="$SYNAPTICON_HAL_GAZEBO == 'ON'">rclcpp</depend>
   <depend condition="$SYNAPTICON_HAL_GAZEBO == 'ON'">synapticon_hardware</depend>
 
+  <!-- The example robot and its launch file. -->
+  <exec_depend condition="$SYNAPTICON_HAL_GAZEBO == 'ON'">controller_manager</exec_depend>
+  <exec_depend condition="$SYNAPTICON_HAL_GAZEBO == 'ON'">forward_command_controller</exec_depend>
+  <exec_depend condition="$SYNAPTICON_HAL_GAZEBO == 'ON'">joint_state_broadcaster</exec_depend>
+  <exec_depend condition="$SYNAPTICON_HAL_GAZEBO == 'ON'">robot_state_publisher</exec_depend>
+  <exec_depend condition="$SYNAPTICON_HAL_GAZEBO == 'ON'">ros_gz_bridge</exec_depend>
+  <exec_depend condition="$SYNAPTICON_HAL_GAZEBO == 'ON'">ros_gz_sim</exec_depend>
+  <exec_depend condition="$SYNAPTICON_HAL_GAZEBO == 'ON'">synapticon_controllers</exec_depend>
+  <exec_depend condition="$SYNAPTICON_HAL_GAZEBO == 'ON'">synapticon_description</exec_depend>
+  <exec_depend condition="$SYNAPTICON_HAL_GAZEBO == 'ON'">xacro</exec_depend>
+
   <test_depend>ament_cmake_gmock</test_depend>
+  <test_depend condition="$SYNAPTICON_HAL_GAZEBO == 'ON'">launch_testing_ament_cmake</test_depend>
+  <test_depend condition="$SYNAPTICON_HAL_GAZEBO == 'ON'">rclpy</test_depend>
+  <test_depend condition="$SYNAPTICON_HAL_GAZEBO == 'ON'">sensor_msgs</test_depend>
+  <test_depend condition="$SYNAPTICON_HAL_GAZEBO == 'ON'">std_msgs</test_depend>
+  <test_depend condition="$SYNAPTICON_HAL_GAZEBO == 'ON'">synapticon_control_msgs</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

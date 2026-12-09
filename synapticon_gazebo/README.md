@@ -7,6 +7,8 @@ Only the `hal` value differs.
 | Part | Role |
 |---|---|
 | `GazeboCia402Hal` | the `SynapticonHalI` implementation, loaded by `SynapticonSystemInterface` as `hal` value `gazebo_cia402` |
+| `gazebo_1dof.urdf.xacro` | an example robot: one drive that turns a flywheel |
+| `gazebo_1dof.launch.xml` | Gazebo, the example robot and its controllers |
 
 The package needs Gazebo, which the rest of this repository does not.
 It is built only with `SYNAPTICON_HAL_GAZEBO=ON`, otherwise it builds nothing:
@@ -31,7 +33,7 @@ The joint itself is simulated by Gazebo. The HAL talks to two systems of the mod
 | `JointStatePublisher` | `/world/<world>/model/<model>/joint_state` | position, velocity and effort of every joint |
 | `JointController`, one per joint | `/model/<model>/joint/<joint>/cmd_vel` | the velocity the drive asks of its joint |
 
-The model needs both systems.
+The model needs both systems, see the example robot.
 The hardware interface runs in its own `ros2_control_node` with `use_sim_time: true`, next to Gazebo.
 
 What differs from a real drive:
@@ -62,6 +64,21 @@ In a `<joint>` tag:
 - `energize` [true], `quick_stop_option_code` [6] and `quick_stop_deceleration` [20, in rad/s^2], as for
   `mock_cia402`.
 
+## Example
+
+```bash
+ros2 launch synapticon_gazebo gazebo_1dof.launch.xml
+```
+
+The drive comes up without power. Enable it, then turn the joint at 2 rad/s:
+
+```bash
+ros2 service call /drive_controller/set_drive_action synapticon_control_msgs/srv/SetDriveAction "{action: enable}"
+ros2 topic pub -1 /forward_velocity_controller/commands std_msgs/msg/Float64MultiArray "{data: [2.0]}"
+```
+
+`headless:=true` runs the Gazebo server without its window.
+
 ## Tests
 
 ```bash
@@ -71,6 +88,8 @@ colcon test-result --verbose --test-result-base build/synapticon_gazebo
 
 The unit tests run the drive and the HAL without Gazebo, and the link to Gazebo against a gz-transport node of the
 test.
+The launch test starts the example in a Gazebo server without a window, enables the drive, turns the joint and
+stops it again. It ends with the joint turning, and checks that every process then shuts down cleanly.
 
 The drive action suite of `synapticon_hardware` does not run on this HAL: most of it needs the position or the
 impedance mode, or a drive that faults.

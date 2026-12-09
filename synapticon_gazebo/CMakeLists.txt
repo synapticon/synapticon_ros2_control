@@ -74,8 +74,12 @@ install(
 )
 install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME})
 
+# The example robot with one drive, its controllers and its launch file.
+install(DIRECTORY config launch urdf DESTINATION share/${PROJECT_NAME})
+
 if(BUILD_TESTING)
   find_package(ament_cmake_gmock REQUIRED)
+  find_package(launch_testing_ament_cmake REQUIRED)
 
   # The simulated drive, and the HAL on a joint link that needs no Gazebo.
   foreach(test_name test_velocity_drive test_gazebo_cia402_hal)
@@ -89,6 +93,12 @@ if(BUILD_TESTING)
   target_link_libraries(test_gz_joint_link ${PROJECT_NAME} gz-msgs::core gz-transport::core)
   target_include_directories(test_gz_joint_link PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
   set_property(TEST test_gz_joint_link APPEND PROPERTY ENVIRONMENT "GZ_PARTITION=synapticon_gazebo_link_test")
+
+  # The example robot in a Gazebo server without a window, on its own Gazebo partition. Its ROS domain is above
+  # those of the launch tests of synapticon_bringup, which count up from 80.
+  add_launch_test(test/test_gazebo_1dof.py TARGET test_gazebo_1dof TIMEOUT 180)
+  set_property(TEST test_gazebo_1dof APPEND PROPERTY ENVIRONMENT
+    "ROS_DOMAIN_ID=100" "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST" "GZ_PARTITION=synapticon_gazebo_test")
 endif()
 
 ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)

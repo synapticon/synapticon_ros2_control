@@ -1,0 +1,91 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Synapticon GmbH
+  Copyright (c) 2026 b-robotized GmbH
+-->
+<!--
+  One simulated drive in Gazebo: a motor housing fixed to the world, and a flywheel that joint_1 turns.
+
+  Gazebo moves the joint, with one JointController that takes its velocity and a JointStatePublisher that reports
+  it. The <ros2_control> block is that of a real drive in velocity mode, on the Gazebo HAL.
+
+    xacro gazebo_1dof.urdf.xacro world:=<name of the Gazebo world> model:=<name the robot is spawned with>
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="synapticon_gazebo_1dof">
+
+  <!-- The Gazebo world the robot is spawned in. -->
+  <xacro:arg name="world" default="empty"/>
+  <!-- The name the robot is spawned with. -->
+  <xacro:arg name="model" default="synapticon_gazebo_1dof"/>
+
+  <xacro:include filename="$(find synapticon_description)/urdf/example_synapticon.macro.xacro"/>
+
+  <material name="housing"><color rgba="0.35 0.35 0.4 1.0"/></material>
+  <material name="flywheel"><color rgba="0.95 0.6 0.2 1.0"/></material>
+
+  <!-- A solid cylinder about its z axis: its shape for visual and collision, and its inertia. -->
+  <xacro:macro name="cylinder_body" params="radius length mass material">
+    <visual>
+      <geometry><cylinder radius="${radius}" length="${length}"/></geometry>
+      <material name="${material}"/>
+    </visual>
+    <collision>
+      <geometry><cylinder radius="${radius}" length="${length}"/></geometry>
+    </collision>
+    <inertial>
+      <mass value="${mass}"/>
+      <inertia ixx="${mass * (3 * radius * radius + length * length) / 12}" ixy="0" ixz="0"
+               iyy="${mass * (3 * radius * radius + length * length) / 12}" iyz="0"
+               izz="${mass * radius * radius / 2}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- Gazebo fixes a link to the world through a link of that name. -->
+  <link name="world"/>
+  <joint name="world_mount" type="fixed">
+    <parent link="world"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 0.05" rpy="0 0 0"/>
+  </joint>
+
+  <link name="base_link">
+    <xacro:cylinder_body radius="0.04" length="0.1" mass="1.0" material="housing"/>
+  </link>
+
+  <link name="joint_1_link">
+    <xacro:cylinder_body radius="0.06" length="0.02" mass="0.5" material="flywheel"/>
+    <!-- A marker off the axis, so the rotation shows. -->
+    <visual>
+      <origin xyz="0.04 0 0.011" rpy="0 0 0"/>
+      <geometry><box size="0.03 0.01 0.002"/></geometry>
+      <material name="housing"/>
+    </visual>
+  </link>
+  <joint name="joint_1" type="continuous">
+    <parent link="base_link"/>
+    <child link="joint_1_link"/>
+    <origin xyz="0 0 0.07" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+  </joint>
+
+  <gazebo>
+    <plugin filename="gz-sim-joint-controller-system" name="gz::sim::systems::JointController">
+      <joint_name>joint_1</joint_name>
+    </plugin>
+    <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher"/>
+  </gazebo>
+
+  <ros2_control name="synapticon" type="system">
+    <hardware>
+      <plugin>synapticon_ros2_control/SynapticonSystemInterface</plugin>
+      <param name="hal">gazebo_cia402</param>
+      <param name="world">$(arg world)</param>
+      <param name="model">$(arg model)</param>
+      <param name="mode_of_operation">${mode_numbers['velocity']}</param>
+      <param name="control_frequency">500</param>
+    </hardware>
+    <xacro:joint_blocks joints="${[dict(name='joint_1')]}" mode="velocity"/>
+  </ros2_control>
+
+</robot>
