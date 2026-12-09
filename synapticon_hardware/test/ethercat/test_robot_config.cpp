@@ -8,10 +8,13 @@
 
 #include <filesystem>
 #include <fstream>
+#include <stdexcept>
 #include <string>
 
 #include <gmock/gmock.h>
 
+#include "synapticon_hardware/ethercat/bus_config.hpp"
+#include "synapticon_hardware/ethercat/joint_config.hpp"
 #include "synapticon_hardware/ethercat/robot_config.hpp"
 #include "synapticon_hardware/hal_config.hpp"
 
@@ -20,6 +23,8 @@ namespace
 using synapticon_hardware::HalConfig;
 using synapticon_hardware::JointSpec;
 using synapticon_hardware::ethercat::apply_robot_config;
+using synapticon_hardware::ethercat::bus_from;
+using synapticon_hardware::ethercat::joint_from;
 
 /// A robot definition with bus settings, two drive joints in reverse order and a joint without a drive.
 constexpr const char* ROBOT_YAML = R"(
@@ -106,6 +111,62 @@ TEST(RobotConfig, AppliesTheCommandDefaults)
   EXPECT_EQ(config.joints[0].parameters.at("damping"), "0.1");
   EXPECT_EQ(config.joints[1].parameters.at("stiffness"), "0.4");
   EXPECT_EQ(config.joints[1].parameters.at("max_joint_torque"), "50");
+}
+
+/// A robot definition whose drive_defaults joint_2 overrides for itself.
+constexpr const char* DRIVE_DEFAULTS_YAML = R"(
+drive_defaults:
+  rest_speed_rad_s: 0.2
+  quick_stop_ramp_wait_s: 4.0
+  coarse_velocity_step_rad_s: 0.01
+  rest_time_s: 0.1
+  drive_action_timeout_s: 8.0
+joints:
+  - name: joint_1
+  - name: joint_2
+    rest_speed_rad_s: 0.5
+    quick_stop_ramp_wait_s: 6.0
+    coarse_velocity_step_rad_s: 0.05
+)";
+
+/// drive_defaults fill the joints without their own value. Its robot-wide settings keep their names.
+TEST(RobotConfig, AppliesTheDriveDefaults)
+{
+  HalConfig config = make_config(write_file("drive_defaults.yaml", DRIVE_DEFAULTS_YAML));
+  std::string error;
+  ASSERT_TRUE(apply_robot_config(config, error)) << error;
+  EXPECT_EQ(config.hardware_parameters.at("default_rest_speed_rad_s"), "0.2");
+  EXPECT_EQ(config.hardware_parameters.count("default_rest_time_s"), 0u);
+
+  const auto bus = bus_from(config.hardware_parameters);
+  EXPECT_DOUBLE_EQ(bus.drive_timing.rest_time_s, 0.1);
+  EXPECT_DOUBLE_EQ(bus.drive_timing.drive_action_timeout_s, 8.0);
+  const auto joint_1 = joint_from("joint_1", config.joints[0].parameters);
+  EXPECT_DOUBLE_EQ(joint_1.timing.rest_speed_rad_s, 0.2);
+  EXPECT_DOUBLE_EQ(joint_1.timing.quick_stop_ramp_wait_s, 4.0);
+  EXPECT_DOUBLE_EQ(joint_1.coarse_velocity_step_rad_s, 0.01);
+  const auto joint_2 = joint_from("joint_2", config.joints[1].parameters);
+  EXPECT_DOUBLE_EQ(joint_2.timing.rest_speed_rad_s, 0.5);
+  EXPECT_DOUBLE_EQ(joint_2.timing.quick_stop_ramp_wait_s, 6.0);
+  EXPECT_DOUBLE_EQ(joint_2.coarse_velocity_step_rad_s, 0.05);
+}
+
+/// An invalid drive_defaults value is refused where the joint is read, with the parameter named.
+TEST(RobotConfig, AnInvalidDriveDefaultIsRefused)
+{
+  const std::string yaml = "drive_defaults: {rest_speed_rad_s: -0.1}\njoints: [{name: joint_1}, {name: joint_2}]\n";
+  HalConfig config = make_config(write_file("invalid_drive_defaults.yaml", yaml));
+  std::string error;
+  ASSERT_TRUE(apply_robot_config(config, error)) << error;
+  try
+  {
+    joint_from("joint_1", config.joints[0].parameters);
+    FAIL() << "no exception";
+  }
+  catch (const std::invalid_argument& e)
+  {
+    EXPECT_NE(std::string(e.what()).find("rest_speed_rad_s"), std::string::npos) << e.what();
+  }
 }
 
 /// A parameter the description sets itself wins over the file.

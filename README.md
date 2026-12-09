@@ -465,6 +465,8 @@ Every joint with a drive needs an entry. More settings are optional:
   The joint still gets the command interfaces of the launch argument's mode.
   So a joint in CSV (9) needs `mode:=velocity` or `mode:=impedance`, which both declare the `velocity` command.
 - `stiffness`, `damping` and `max_joint_torque` override `command_defaults` for this joint.
+- `rest_speed_rad_s`, `quick_stop_ramp_wait_s` and `coarse_velocity_step_rad_s` override `drive_defaults` for this
+  joint.
   `max_joint_torque` is a limit of the drive, in its units, so only a joint with a drive takes one.
 
 `command_defaults` decide what a drive gets where a command leaves a value out, for example a `MotorCommand` with empty
@@ -486,6 +488,22 @@ An infinite value or a negative gain is invalid: `motor_command_controller` refu
 hold.
 If an invalid value still reaches the hardware, it stops with an error and disables all drives.
 [issue #88](https://github.com/synapticon/synapticon_ros2_control/issues/88) is about one strategy for missing and invalid values.
+
+`drive_defaults` tune when the hardware takes a joint as still, and how long it waits for a drive.
+The defaults suit most robots, so the example definitions list them commented out.
+Speeds are in rad/s on the shaft of the position encoder.
+
+| Key | Default | What it does |
+|---|---|---|
+| `rest_speed_rad_s` | 0.1 | A joint slower than this counts as still. |
+| `rest_time_s` | 0.05 | How long [s] it must stay that slow first. A drive that overshoots passes zero speed for a moment. |
+| `quick_stop_ramp_wait_s` | 3.0 | On a ramped stop the drive keeps its power until the joint is still, but at most this long [s]. |
+| `drive_action_timeout_s` | 5.0 | How long [s] enable, disable or a drive action may take to bring a drive to its state. |
+| `coarse_velocity_step_rad_s` | 0.002 | Bring-up warns about a velocity unit with coarser steps, see [Velocity resolution](synapticon_ros2_control/doc/NewDriveModel.md#velocity-resolution). |
+
+`rest_time_s` and `drive_action_timeout_s` hold for the whole robot.
+Every value must be above 0, except `rest_time_s`, which may be 0: one slow sample then counts as still.
+Bring-up refuses any other value with an error that names the key.
 
 A `<param>` in the URDF itself wins over the file.
 The `<hardware>` parameters `default_slave_config` and `mode_of_operation` count for the joints whose entry does not

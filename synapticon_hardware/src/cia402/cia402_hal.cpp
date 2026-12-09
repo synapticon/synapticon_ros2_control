@@ -28,15 +28,15 @@ namespace
 {
 using Clock = std::chrono::steady_clock;
 
-// Time limit for enable(), disable() and each drive action to get a drive to its target state.
-constexpr std::chrono::seconds WALK_TIMEOUT{ 5 };
+/// Longest configured time [s] the drive logic takes as it is. Longer ones are cut, so that adding them to the clock
+/// cannot overflow.
+constexpr double LONGEST_TIME_S = 1e6;
 
-// Standstill: the speed (rad/s, position shaft) stays below REST_SPEED for REST_TIME. A single slow sample is not
-// enough, because the speed passes zero when a drive overshoots. On a ramped stop the power goes off at standstill, or
-// after RAMP_WAIT_LIMIT in Quick Stop Active at the latest.
-constexpr double REST_SPEED = 0.1;
-constexpr std::chrono::milliseconds REST_TIME{ 50 };
-constexpr std::chrono::seconds RAMP_WAIT_LIMIT{ 3 };
+/// `seconds` as a duration of Clock.
+Clock::duration clock_duration(double seconds)
+{
+  return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(std::min(seconds, LONGEST_TIME_S)));
+}
 }  // namespace
 
 Cia402Hal::Cia402Hal(std::string logger_name)
@@ -116,8 +116,8 @@ bool Cia402Hal::enable()
     case Outcome::TIMED_OUT:
       report_enable_timeout();
       // A drive could still reach Operation Enabled later on the last controlword, so all of them go down.
-      RCLCPP_ERROR(log(), "Powering the drives took longer than %ld s. All of them go back to Switch On Disabled.",
-                   static_cast<long>(WALK_TIMEOUT.count()));
+      RCLCPP_ERROR(log(), "Powering the drives took longer than %.3g s. All of them go back to Switch On Disabled.",
+                   timing_.drive_action_timeout_s);
       disable();
       enabled_ = false;
       return false;
@@ -280,7 +280,7 @@ bool Cia402Hal::forwarding_setpoints(std::size_t joint) const
   return joint >= drives_.size() || drives_[joint].feed.forwarding;
 }
 
-void Cia402Hal::init_joints(std::vector<JointSettings> joints, double control_frequency)
+void Cia402Hal::init_joints(std::vector<JointSettings> joints, double control_frequency, const DriveTiming& timing)
 {
   drives_.clear();
   drives_.reserve(joints.size());
@@ -289,6 +289,7 @@ void Cia402Hal::init_joints(std::vector<JointSettings> joints, double control_fr
     drives_.push_back(DriveSlot{ std::move(settings) });
   }
   period_ = std::chrono::nanoseconds(static_cast<int64_t>(1e9 / control_frequency));
+  timing_ = timing;
 }
 
 cia402::DeviceState Cia402Hal::current_state(std::size_t joint) const
@@ -355,7 +356,7 @@ DriveAction Cia402Hal::accept_request(std::size_t j, DriveAction action)
     return action;
   }
   joint.walking = action;
-  joint.walk_ends = Clock::now() + WALK_TIMEOUT;
+  joint.walk_ends = Clock::now() + clock_duration(timing_.drive_action_timeout_s);
   RCLCPP_INFO(log(), "Joint '%s': drive_action '%s' started, heading for %s.", name, action_to_string(action),
               cia402::device_state_name(drive_walk(action).target));
   return action;
@@ -433,10 +434,10 @@ bool Cia402Hal::advance_walk(std::size_t j, uint16_t sw)
   {
     joint.walking = DriveAction::NONE;
     RCLCPP_ERROR(log(),
-                 "Joint '%s': drive_action '%s' did not get to %s within %ld s, the drive is in %s (statusword "
+                 "Joint '%s': drive_action '%s' did not get to %s within %.3g s, the drive is in %s (statusword "
                  "0x%04X).",
-                 name, action_to_string(action), cia402::device_state_name(target),
-                 static_cast<long>(WALK_TIMEOUT.count()), cia402::device_state_name(state), sw);
+                 name, action_to_string(action), cia402::device_state_name(target), timing_.drive_action_timeout_s,
+                 cia402::device_state_name(state), sw);
     if (action == DriveAction::ENABLE)
     {
       // The drive might still follow the last controlword up to Operation Enabled later, so take it down.
@@ -444,7 +445,7 @@ bool Cia402Hal::advance_walk(std::size_t j, uint16_t sw)
                    cia402::device_state_name(drive_walk(DriveAction::DISABLE).target));
       refresh_feed(j, DriveAction::DISABLE, state);
       joint.walking = DriveAction::DISABLE;
-      joint.walk_ends = Clock::now() + WALK_TIMEOUT;
+      joint.walk_ends = Clock::now() + clock_duration(timing_.drive_action_timeout_s);
       return true;
     }
     return false;
@@ -467,7 +468,7 @@ void Cia402Hal::steer(std::size_t j)
 bool Cia402Hal::resting(std::size_t j)
 {
   auto& slow_start = drives_[j].slow_start;
-  if (!(speed(j) < REST_SPEED))  // a NaN speed counts as moving
+  if (!(speed(j) < drives_[j].settings.timing.rest_speed_rad_s))  // a NaN speed counts as moving
   {
     slow_start = Clock::time_point{};
     return false;
@@ -477,7 +478,7 @@ bool Cia402Hal::resting(std::size_t j)
   {
     slow_start = now;
   }
-  return now - slow_start >= REST_TIME;
+  return now - slow_start >= clock_duration(timing_.rest_time_s);
 }
 
 /// In position and velocity modes the drive brakes along its own ramp and then ignores the target, so nothing is
@@ -507,6 +508,7 @@ void Cia402Hal::write_step(std::size_t j, cia402::DeviceState current, cia402::D
                            cia402::WalkPath path, cia402::FaultExit fault_exit)
 {
   auto& wait_start = drives_[j].ramp_wait_start;
+  const double ramp_wait_s = drives_[j].settings.timing.quick_stop_ramp_wait_s;
   const bool at_rest = resting(j);  // called every cycle, see resting()
   cia402::DeviceState step = target;
   if (!cia402::awaits_ramp(current, target, path))
@@ -520,7 +522,7 @@ void Cia402Hal::write_step(std::size_t j, cia402::DeviceState current, cia402::D
     {
       wait_start = now;
     }
-    if (!at_rest && now - wait_start < RAMP_WAIT_LIMIT)
+    if (!at_rest && now - wait_start < clock_duration(ramp_wait_s))
     {
       step = cia402::DeviceState::QUICK_STOP_ACTIVE;  // the joint still brakes, keep the power on
     }
@@ -528,9 +530,9 @@ void Cia402Hal::write_step(std::size_t j, cia402::DeviceState current, cia402::D
     {
       wait_start = Clock::time_point::max();
       RCLCPP_WARN(log(),
-                  "Joint '%s' still turns at %.3g rad/s after %ld s of braking in Quick Stop Active. Switching "
+                  "Joint '%s' still turns at %.3g rad/s after %.3g s of braking in Quick Stop Active. Switching "
                   "the power off now.",
-                  drives_[j].settings.name.c_str(), speed(j), static_cast<long>(RAMP_WAIT_LIMIT.count()));
+                  drives_[j].settings.name.c_str(), speed(j), ramp_wait_s);
     }
   }
   write_controlword(j, cia402::next_controlword(last_controlword(j), current, step, path, fault_exit));
@@ -539,7 +541,7 @@ void Cia402Hal::write_step(std::size_t j, cia402::DeviceState current, cia402::D
 template <typename StepFn>
 Cia402Hal::Outcome Cia402Hal::walk_all(const char* what, OnReadFailure on_read_failure, StepFn step)
 {
-  const auto deadline = Clock::now() + WALK_TIMEOUT;
+  const auto deadline = Clock::now() + clock_duration(timing_.drive_action_timeout_s);
   bool received = true;
   bool reported = false;
   while (Clock::now() < deadline)

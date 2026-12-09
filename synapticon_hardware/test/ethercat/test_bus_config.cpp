@@ -29,6 +29,8 @@ TEST(BusConfig, EverySettingHasADefault)
   EXPECT_DOUBLE_EQ(bus.sdo_retry_wait_s, 1.0);
   EXPECT_DOUBLE_EQ(bus.units_recheck_wait_s, 0.5);
   EXPECT_EQ(bus.max_bad_cycles, 10);
+  EXPECT_DOUBLE_EQ(bus.drive_timing.rest_time_s, 0.05);
+  EXPECT_DOUBLE_EQ(bus.drive_timing.drive_action_timeout_s, 5.0);
 }
 
 TEST(BusConfig, ReadsEverySetting)
@@ -39,7 +41,9 @@ TEST(BusConfig, ReadsEverySetting)
                               { "sdo_read_attempts", "3" },
                               { "sdo_retry_wait_s", "0.2" },
                               { "units_recheck_wait_s", "0" },
-                              { "max_bad_cycles", "3" } });
+                              { "max_bad_cycles", "3" },
+                              { "rest_time_s", "0.1" },
+                              { "drive_action_timeout_s", "8" } });
   EXPECT_DOUBLE_EQ(bus.control_frequency, 250.0);
   EXPECT_DOUBLE_EQ(bus.readiness_timeout_s, 2.5);
   EXPECT_FALSE(bus.quick_stop_hold);
@@ -47,6 +51,8 @@ TEST(BusConfig, ReadsEverySetting)
   EXPECT_DOUBLE_EQ(bus.sdo_retry_wait_s, 0.2);
   EXPECT_DOUBLE_EQ(bus.units_recheck_wait_s, 0.0);
   EXPECT_EQ(bus.max_bad_cycles, 3);
+  EXPECT_DOUBLE_EQ(bus.drive_timing.rest_time_s, 0.1);
+  EXPECT_DOUBLE_EQ(bus.drive_timing.drive_action_timeout_s, 8.0);
 }
 
 class InvalidBus : public ::testing::TestWithParam<Parameters>
@@ -66,6 +72,7 @@ INSTANTIATE_TEST_SUITE_P(
                       Parameters{ { "sdo_read_attempts", "0" } }, Parameters{ { "sdo_read_attempts", "2.5" } },
                       Parameters{ { "sdo_read_attempts", "often" } }, Parameters{ { "sdo_retry_wait_s", "0" } },
                       Parameters{ { "units_recheck_wait_s", "-0.5" } }, Parameters{ { "units_recheck_wait_s", "soon" } },
-                      Parameters{ { "max_bad_cycles", "0" } }, Parameters{ { "max_bad_cycles", "1.5" } }));
+                      Parameters{ { "max_bad_cycles", "0" } }, Parameters{ { "max_bad_cycles", "1.5" } },
+                      Parameters{ { "rest_time_s", "-0.05" } }, Parameters{ { "drive_action_timeout_s", "0" } }));
 
 }  // namespace

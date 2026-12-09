@@ -30,7 +30,8 @@ find_package(transmission_interface REQUIRED)
 # For the robot definition YAML that the EtherCAT HALs read.
 find_package(yaml-cpp REQUIRED)
 
-set(_sources src/cia402/cia402_hal.cpp src/command_fallback.cpp src/drive_joint_map.cpp src/ethercat/bad_cycle_count.cpp src/ethercat/bus_config.cpp
+set(_sources src/cia402/cia402_hal.cpp src/cia402/drive_timing.cpp src/command_fallback.cpp src/drive_joint_map.cpp
+  src/ethercat/bad_cycle_count.cpp src/ethercat/bus_config.cpp
   src/ethercat/drive_checks.cpp src/ethercat/drive_commissioning.cpp src/ethercat/drive_units.cpp
   src/ethercat/ethercat_pdo_hal.cpp src/ethercat/joint_config.cpp src/ethercat/robot_config.cpp
   src/handle_access_report.cpp src/interface_binding.cpp
@@ -120,6 +121,7 @@ if(BUILD_TESTING)
   hardware_test(cia402/test_setpoint_forwarding HEADERS)
   hardware_test(ethercat/test_firmware_version HEADERS)
   # The parts in the library.
+  hardware_test(cia402/test_drive_timing)
   hardware_test(test_interface_binding)
   hardware_test(test_link_health)
   hardware_test(test_hal_bench)

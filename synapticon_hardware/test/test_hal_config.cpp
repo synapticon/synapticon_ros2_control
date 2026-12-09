@@ -21,6 +21,7 @@ using synapticon_hardware::param_or;
 using synapticon_hardware::ParameterMap;
 using synapticon_hardware::read_flag;
 using synapticon_hardware::read_non_negative;
+using synapticon_hardware::read_positive_or;
 using synapticon_hardware::read_whole_number;
 
 TEST(ReadFlag, RefusesWordsOutsideTheFourSpellings)
@@ -76,6 +77,29 @@ TEST(ReadNonNegative, RefusesANumberFollowedByOtherText)
   EXPECT_DOUBLE_EQ(read_non_negative("stiffness", "Nm/rad", "1.5"), 1.5);
   EXPECT_THROW(read_non_negative("stiffness", "Nm/rad", "1.5x"), std::invalid_argument);
   EXPECT_THROW(read_non_negative("stiffness", "Nm/rad", "1,5"), std::invalid_argument);
+}
+
+TEST(ReadPositiveOr, TakesTheFallbackOnlyForAnEmptyText)
+{
+  EXPECT_DOUBLE_EQ(read_positive_or("rest_speed_rad_s", "rad/s", "", 0.1), 0.1);
+  EXPECT_DOUBLE_EQ(read_positive_or("rest_speed_rad_s", "rad/s", "0.3", 0.1), 0.3);
+}
+
+TEST(ReadPositiveOr, RefusesZeroNegativeAndOtherText)
+{
+  for (const char* text : { "0", "-0.1", "nan", "inf", "0.3x", "slow" })
+  {
+    try
+    {
+      read_positive_or("rest_speed_rad_s", "rad/s", text, 0.1);
+      ADD_FAILURE() << "no exception for '" << text << "'";
+    }
+    catch (const std::invalid_argument& e)
+    {
+      EXPECT_NE(std::string(e.what()).find("rest_speed_rad_s"), std::string::npos) << e.what();
+      EXPECT_NE(std::string(e.what()).find("above 0"), std::string::npos) << e.what();
+    }
+  }
 }
 
 TEST(ParamOr, KeepsAnEmptyValueThatIsSet)

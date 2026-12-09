@@ -42,6 +42,9 @@ TEST(JointConfig, OnlyTheSlaveConfigIsRequired)
   EXPECT_TRUE(std::isnan(joint.max_joint_torque));
   EXPECT_TRUE(joint.energize);
   EXPECT_FALSE(joint.invert);
+  EXPECT_DOUBLE_EQ(joint.timing.rest_speed_rad_s, 0.1);
+  EXPECT_DOUBLE_EQ(joint.timing.quick_stop_ramp_wait_s, 3.0);
+  EXPECT_DOUBLE_EQ(joint.coarse_velocity_step_rad_s, 0.002);
 }
 
 TEST(JointConfig, ReadsEveryParameter)
@@ -53,7 +56,10 @@ TEST(JointConfig, ReadsEveryParameter)
                                                   { "stiffness", "0.4" },
                                                   { "damping", "0.1" },
                                                   { "energize", "false" },
-                                                  { "invert", "true" } }));
+                                                  { "invert", "true" },
+                                                  { "rest_speed_rad_s", "0.3" },
+                                                  { "quick_stop_ramp_wait_s", "6" },
+                                                  { "coarse_velocity_step_rad_s", "0.02" } }));
   EXPECT_EQ(joint.alias, 7);
   EXPECT_EQ(joint.position, 65535);
   EXPECT_EQ(joint.mode_of_operation, 9);
@@ -62,6 +68,9 @@ TEST(JointConfig, ReadsEveryParameter)
   EXPECT_DOUBLE_EQ(joint.damping, 0.1);
   EXPECT_FALSE(joint.energize);
   EXPECT_TRUE(joint.invert);
+  EXPECT_DOUBLE_EQ(joint.timing.rest_speed_rad_s, 0.3);
+  EXPECT_DOUBLE_EQ(joint.timing.quick_stop_ramp_wait_s, 6.0);
+  EXPECT_DOUBLE_EQ(joint.coarse_velocity_step_rad_s, 0.02);
 }
 
 TEST(JointConfig, AnEmptyTorqueLimitKeepsTheDrives)
@@ -89,7 +98,10 @@ INSTANTIATE_TEST_SUITE_P(
                       with({ { "damping", "soft" } }), with({ { "position", "0x03" } }), with({ { "position", "3x" } }),
                       with({ { "position", "1.5" } }), with({ { "alias", " 1" } }),
                       with({ { "position", "99999999999999999999" } }), with({ { "mode_of_operation", "8.5" } }),
-                      with({ { "mode_of_operation", "8x" } }), with({ { "max_joint_torque", "2Nm" } })));
+                      with({ { "mode_of_operation", "8x" } }), with({ { "max_joint_torque", "2Nm" } }),
+                      with({ { "coarse_velocity_step_rad_s", "0" } }),
+                      with({ { "coarse_velocity_step_rad_s", "-0.01" } }), with({ { "rest_speed_rad_s", "0" } }),
+                      with({ { "quick_stop_ramp_wait_s", "long" } })));
 
 TEST(JointConfig, AnAddressErrorNamesTheParameter)
 {

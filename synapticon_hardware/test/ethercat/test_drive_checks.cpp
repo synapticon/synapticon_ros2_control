@@ -817,6 +817,22 @@ TEST_F(DriveChecks, DoesNotWarnAboutAFineVelocityUnitOrAnUnpoweredJoint)
   EXPECT_EQ(log.count("COARSE VELOCITY UNIT"), 0u);
 }
 
+/// A joint's coarse_velocity_step_rad_s sets the step from which the warning comes. One rpm (0.105 rad/s) passes
+/// below a limit of 0.2 rad/s and warns above a limit of 0.1 rad/s.
+TEST_F(DriveChecks, TheJointsCoarseVelocityStepSetsTheWarningLimit)
+{
+  for (const double limit : { 0.2, 0.1 })
+  {
+    const synapticon_hardware::test::LogCapture log;
+    drives_.healthy_drive();
+    drives_.put(coe::GEAR_MOTOR_REVOLUTIONS, 1);
+    JointConfig tolerant = joint();
+    tolerant.coarse_velocity_step_rad_s = limit;
+    ASSERT_TRUE(check({ tolerant }, false));
+    EXPECT_EQ(log.count("COARSE VELOCITY UNIT"), limit > 0.105 ? 0u : 1u) << "limit " << limit;
+  }
+}
+
 class UnknownVelocityUnit : public DriveChecks, public ::testing::WithParamInterface<uint32_t>
 {
 };

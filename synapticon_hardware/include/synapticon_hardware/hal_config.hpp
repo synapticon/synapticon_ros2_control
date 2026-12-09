@@ -131,4 +131,29 @@ inline double read_non_negative(const std::string& name, const std::string& unit
   return value;
 }
 
+/// @brief Parse parameter `name`, a finite value above 0 in `unit`. An empty text gives `fallback`.
+///
+/// Anything else throws std::invalid_argument naming the parameter.
+inline double read_positive_or(const std::string& name, const std::string& unit, const std::string& text,
+                               double fallback)
+{
+  if (text.empty())
+  {
+    return fallback;
+  }
+  double value = std::numeric_limits<double>::quiet_NaN();
+  try
+  {
+    value = read_non_negative(name, unit, text);
+  }
+  catch (const std::invalid_argument&)
+  {
+  }
+  if (!(value > 0.0))
+  {
+    throw std::invalid_argument(name + " must be a finite number of " + unit + " above 0, got '" + text + "'");
+  }
+  return value;
+}
+
 }  // namespace synapticon_hardware

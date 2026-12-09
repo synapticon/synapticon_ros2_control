@@ -443,12 +443,8 @@ bool scaling_usable(const rclcpp::Logger& logger, const std::vector<JointConfig>
   return true;
 }
 
-/// Coarsest velocity step that passes without a warning [rad/s on the position shaft]. 0.1 rpm units and coarser
-/// warn, 0.01 rpm units and finer pass.
-constexpr double COARSE_VELOCITY_STEP = 0.002;
-
-/// Warn loudly about joints that may be powered and whose velocity unit (0x60A9) is coarse: their velocity commands
-/// and readings move in big steps.
+/// Warn loudly about joints that may be powered and whose velocity unit (0x60A9) has a step above the joint's
+/// coarse_velocity_step_rad_s: their velocity commands and readings move in big steps.
 void warn_coarse_velocity_units(const rclcpp::Logger& logger, const std::vector<JointConfig>& joints,
                                 const std::vector<DriveReadback>& readback)
 {
@@ -456,7 +452,7 @@ void warn_coarse_velocity_units(const rclcpp::Logger& logger, const std::vector<
   for (std::size_t j = 0; j < joints.size(); ++j)
   {
     const double step = std::abs(si_factor(readback[j].si_factors, Unit::ANGULAR_VELOCITY));
-    if (joints[j].energize && readback[j].units_known && step > COARSE_VELOCITY_STEP)
+    if (joints[j].energize && readback[j].units_known && step > joints[j].coarse_velocity_step_rad_s)
     {
       char entry[96];
       std::snprintf(entry, sizeof(entry), "%s (one step is %.3g rad/s)", joints[j].name.c_str(), step);

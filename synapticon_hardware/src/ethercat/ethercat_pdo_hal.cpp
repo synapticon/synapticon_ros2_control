@@ -101,7 +101,7 @@ double EthercatPdoHal::quick_stop_deceleration(std::size_t joint) const
 // Steps of connect().
 
 bool EthercatPdoHal::set_up_drives(const std::vector<JointConfig>& joints, bool quick_stop_hold,
-                                   double control_frequency)
+                                   double control_frequency, const DriveTiming& timing)
 {
   slave_config_units_.clear();
   for (const JointConfig& joint : joints)
@@ -149,9 +149,10 @@ bool EthercatPdoHal::set_up_drives(const std::vector<JointConfig>& joints, bool 
   std::vector<JointSettings> settings(joints.size());
   std::transform(joints.begin(), joints.end(), settings.begin(), [quick_stop_hold](const JointConfig& joint) {
     // The drive does not brake in impedance mode, so on a quick stop the HAL keeps the target where it was.
-    return JointSettings{ joint.name, joint.energize, quick_stop_hold && joint.mode_of_operation == mode::IMPEDANCE };
+    return JointSettings{ joint.name, joint.energize, quick_stop_hold && joint.mode_of_operation == mode::IMPEDANCE,
+                          joint.timing };
   });
-  init_joints(std::move(settings), control_frequency);
+  init_joints(std::move(settings), control_frequency, timing);
   return true;
 }
 
