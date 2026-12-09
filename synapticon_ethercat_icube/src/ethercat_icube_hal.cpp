@@ -122,7 +122,8 @@ bool EthercatIcubeHal::connect()
   }
   bus_ = std::make_unique<ethercat_driver::EthercatBusManager>();
   // Sized here and never resized, because the slave plugins point into these buffers.
-  if (!set_up_drives(drives(), config_.quick_stop_hold, config_.control_frequency) || !configure_bus() ||
+  if (!set_up_drives(drives(), config_.quick_stop_hold, config_.control_frequency, config_.drive_timing) ||
+      !configure_bus() ||
       !check_drives(drives(), { config_.sdo_read_attempts, config_.sdo_retry_wait_s }, config_.units_recheck_wait_s))
   {
     bus_.reset();

@@ -10,10 +10,13 @@
 
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -86,8 +89,25 @@ INSTANTIATE_TEST_SUITE_P(
                       InvalidCase{ "DecelerationWithUnit", { { "quick_stop_deceleration", "20rad" } }, {} },
                       InvalidCase{ "FrequencyWithUnit", {}, { { "control_frequency", "500Hz" } } },
                       InvalidCase{ "NonBooleanEnergize", { { "energize", "maybe" } }, {} },
-                      InvalidCase{ "ZeroFrequency", {}, { { "control_frequency", "0" } } }),
+                      InvalidCase{ "ZeroFrequency", {}, { { "control_frequency", "0" } } },
+                      InvalidCase{ "ZeroRestSpeed", { { "rest_speed_rad_s", "0" } }, {} },
+                      InvalidCase{ "NegativeRampWait", { { "quick_stop_ramp_wait_s", "-1" } }, {} },
+                      InvalidCase{ "NegativeRestTime", {}, { { "rest_time_s", "-0.05" } } },
+                      InvalidCase{ "ZeroDriveActionTimeout", {}, { { "drive_action_timeout_s", "0" } } }),
     [](const auto& info) { return std::string(info.param.name); });
+
+/// The drive_defaults of the robot definition reach the drive logic, and an invalid one is refused.
+TEST(MockCia402Setup, ReadsTheDriveDefaultsOfTheRobotDefinition)
+{
+  const auto path = std::filesystem::temp_directory_path() / "test_mock_cia402_drive_defaults.yaml";
+  for (const auto& [timeout, accepted] : { std::pair{ "8.0", true }, std::pair{ "0", false } })
+  {
+    std::ofstream(path) << "drive_defaults: {rest_speed_rad_s: 0.2, drive_action_timeout_s: " << timeout
+                        << "}\njoints: [{name: joint_1}]\n";
+    MockCia402Hal hal;
+    EXPECT_EQ(hal.setup(one_joint({}, { { "robot_config", path.string() } })), accepted) << "timeout " << timeout;
+  }
+}
 
 TEST(MockCia402Setup, NeedsAJoint)
 {

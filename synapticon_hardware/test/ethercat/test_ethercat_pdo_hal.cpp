@@ -61,7 +61,7 @@ public:
     {
       joint.slave_config_file = slave_config(velocity, control_word);
     }
-    set_up_ = set_up_drives(joints_, true, CONTROL_FREQUENCY);
+    set_up_ = set_up_drives(joints_, true, CONTROL_FREQUENCY, {});
   }
 
   /// The result of set_up_drives() in the constructor.

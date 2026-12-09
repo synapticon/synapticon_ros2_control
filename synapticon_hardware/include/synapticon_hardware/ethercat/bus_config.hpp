@@ -10,6 +10,7 @@
 
 #include <string>
 
+#include "synapticon_hardware/cia402/drive_timing.hpp"
 #include "synapticon_hardware/hal_config.hpp"
 
 namespace synapticon_hardware::ethercat
@@ -37,12 +38,15 @@ struct BusConfig
   /// fails, until a complete exchange comes back. Fewer are bridged with the last data received. Only a cycle whose
   /// frame was sent counts.
   int max_bad_cycles{ 10 };
+  /// Rest time and drive action timeout of the drive logic, see drive_timing_from().
+  DriveTiming drive_timing{};
 };
 
 /// @brief Read `control_frequency`, `readiness_timeout_s`, `quick_stop_hold`, `sdo_read_attempts`, `sdo_retry_wait_s`,
-/// `units_recheck_wait_s` and `max_bad_cycles` from `hardware`. Absent ones keep the defaults of BusConfig.
-/// @throws std::invalid_argument for a number that is not above 0 (`units_recheck_wait_s`: below 0), a count below 1,
-/// or a flag that is not one.
+/// `units_recheck_wait_s`, `max_bad_cycles` and the settings of drive_timing_from() from `hardware`. Absent ones keep
+/// the defaults of BusConfig.
+/// @throws std::invalid_argument for a number that is not above 0 (`units_recheck_wait_s`, `rest_time_s`: below 0), a
+/// count below 1, or a flag that is not one.
 BusConfig bus_from(const ParameterMap& hardware);
 
 /// @brief The number in `text`, when it is finite and greater than 0.

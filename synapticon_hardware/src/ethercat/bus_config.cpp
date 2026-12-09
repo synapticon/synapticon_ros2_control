@@ -85,6 +85,7 @@ BusConfig bus_from(const ParameterMap& hardware)
   {
     bus.max_bad_cycles = at_least_one(it->second);
   }
+  bus.drive_timing = drive_timing_from(hardware);
   return bus;
 }
 

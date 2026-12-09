@@ -132,6 +132,9 @@ When one step is coarser than 0.002 rad/s on a joint that may be powered, bring-
 !! COARSE VELOCITY UNIT: RE-COMMISSION THE DRIVE
 ```
 
+The key `coarse_velocity_step_rad_s` of the robot definition moves that limit, for the whole robot in
+`drive_defaults` or for one joint in its entry.
+
 Such a drive works, but in CSV it runs up to half a step faster or slower than commanded.
 Commission it with a finer velocity unit, for example 0.01 rpm.
 With a finer unit, the velocity readings show the joint's real ripple, which whole rpm rounds away.

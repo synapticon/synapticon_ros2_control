@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "synapticon_hardware/cia402/drive_timing.hpp"
 #include "synapticon_hardware/hal_config.hpp"
 
 namespace synapticon_hardware::ethercat
@@ -48,6 +49,11 @@ struct JointConfig
   /// False when missing. True for a drive mounted in reverse: position, velocity and torque change sign on the way
   /// between joint and drive. Gains, limits and the `sdo_si:` values of the slave_config do not.
   bool invert{ false };
+  /// Rest speed and quick stop ramp wait of the drive logic, see joint_timing_from().
+  JointTiming timing{};
+  /// Coarsest step of the velocity unit (0x60A9) that passes bring-up without a warning, in rad/s on the shaft of
+  /// the position encoder. 0.002 when missing: 0.1 rpm units and coarser warn, 0.01 rpm units and finer pass.
+  double coarse_velocity_step_rad_s{ 0.002 };
 };
 
 /// @brief The JointConfig of joint `name`, from its parameters `params`.

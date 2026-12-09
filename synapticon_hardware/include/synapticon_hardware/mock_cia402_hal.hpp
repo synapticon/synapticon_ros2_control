@@ -31,9 +31,12 @@ class SimulatedDrive;
 /// a real HAL run here unchanged. The simulation runs in real time, stepped at every read.
 ///
 /// Parameters, all optional:
-///   hardware: control_frequency [Hz, 500], quick_stop_hold [true], mode_of_operation [8]
+///   hardware: control_frequency [Hz, 500], quick_stop_hold [true], mode_of_operation [8],
+///             rest_time_s [s, 0.05], drive_action_timeout_s [s, 5]
 ///   joint:    mode_of_operation (-6, 8 or 9), energize [true], quick_stop_option_code [6],
-///             quick_stop_deceleration [rad/s^2, 20], following_error [off | report | fault]
+///             quick_stop_deceleration [rad/s^2, 20], following_error [off | report | fault],
+///             rest_speed_rad_s [rad/s, 0.1], quick_stop_ramp_wait_s [s, 3]
+/// The last four also come from the `drive_defaults` of the robot definition that `robot_config` names.
 class MockCia402Hal : public Cia402Hal
 {
 public:
@@ -69,6 +72,7 @@ private:
 
   double control_frequency_{ 500.0 };
   bool quick_stop_hold_{ true };
+  DriveTiming drive_timing_{};
   std::vector<JointConfig> joints_;
   bool configured_{ false };
   bool connected_{ false };

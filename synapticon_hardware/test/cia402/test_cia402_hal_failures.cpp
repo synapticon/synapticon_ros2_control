@@ -30,7 +30,9 @@ using synapticon_hardware::Cia402Hal;
 using synapticon_hardware::DriveAction;
 using synapticon_hardware::DriveCommand;
 using synapticon_hardware::DriveState;
+using synapticon_hardware::DriveTiming;
 using synapticon_hardware::HalConfig;
+using synapticon_hardware::JointTiming;
 using Clock = std::chrono::steady_clock;
 
 constexpr uint16_t NOT_READY_TO_SWITCH_ON = 0x00;
@@ -82,13 +84,16 @@ constexpr auto WALK_TIMEOUT = std::chrono::milliseconds(5200);
 class ScriptedDrives : public Cia402Hal
 {
 public:
-  /// One joint per entry of `energize`, every drive in Switch On Disabled and at rest.
-  explicit ScriptedDrives(const std::vector<bool>& energize) : Cia402Hal("test_cia402_hal_failures")
+  /// One joint per entry of `energize`, every drive in Switch On Disabled and at rest. Every joint gets
+  /// `joint_timing`.
+  explicit ScriptedDrives(const std::vector<bool>& energize, const JointTiming& joint_timing = {},
+                          const DriveTiming& timing = {})
+    : Cia402Hal("test_cia402_hal_failures")
   {
     std::vector<JointSettings> joints;
     for (std::size_t j = 0; j < energize.size(); ++j)
     {
-      joints.push_back({ "joint_" + std::to_string(j + 1), energize[j], false });
+      joints.push_back({ "joint_" + std::to_string(j + 1), energize[j], false, joint_timing });
     }
     statuswords_.assign(joints.size(), SWITCH_ON_DISABLED);
     controlwords_.assign(joints.size(), 0);
@@ -98,7 +103,7 @@ public:
     arrived_.resize(joints.size());
     positions_.assign(joints.size(), 0.0);
     holds_.resize(joints.size());
-    init_joints(std::move(joints), 1000.0);
+    init_joints(std::move(joints), 1000.0, timing);
   }
 
   bool setup(const HalConfig&) override
@@ -768,6 +773,69 @@ TEST(Cia402HalFailures, AQuickStopDoesNotReplaceARunningDisable)
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
   EXPECT_EQ(drives.reported(0), SWITCH_ON_DISABLED);
+}
+
+// --- Configured standstill and time limits ---------------------------------------
+
+/// Cycles a disable action for `seconds` on drives in Quick Stop Active, with the speed `speed_at(cycle)`, and
+/// returns the command of the last controlword: Quick Stop while the HAL waits, Disable Voltage once it cut the power.
+template <typename SpeedFn>
+uint16_t command_after_disable(ScriptedDrives& drives, double seconds, SpeedFn speed_at)
+{
+  drives.report(QUICK_STOP_ACTIVE);
+  const auto start = Clock::now();
+  for (int cycle = 0; since(start) < seconds; ++cycle)
+  {
+    drives.move_at(speed_at(cycle));
+    EXPECT_TRUE(drives.cycle(DriveAction::DISABLE));
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
+  return drives.controlword(0) & COMMAND_BITS;
+}
+
+TEST(Cia402HalTiming, TheDriveActionTimeoutEndsEnable)
+{
+  ScriptedDrives drives({ true }, {}, DriveTiming{ 0.05, 0.3 });
+  ASSERT_TRUE(drives.start());
+  const auto start = Clock::now();
+  EXPECT_FALSE(drives.enable());
+  EXPECT_GE(since(start), 0.29);
+  EXPECT_LT(since(start), 2.0);
+}
+
+/// A joint below its own rest speed counts as still, so a disable cuts its power.
+TEST(Cia402HalTiming, TheJointsRestSpeedDecidesWhenItIsStill)
+{
+  ScriptedDrives fast_rest({ true }, JointTiming{ 1.0, 3.0 });
+  ASSERT_TRUE(fast_rest.start());
+  EXPECT_EQ(command_after_disable(fast_rest, 0.3, [](int) { return 0.5; }), DISABLE_VOLTAGE);
+
+  ScriptedDrives default_rest({ true });
+  ASSERT_TRUE(default_rest.start());
+  EXPECT_EQ(command_after_disable(default_rest, 0.3, [](int) { return 0.5; }), QUICK_STOP);
+}
+
+/// A speed that jitters around the rest speed never stays below it for the rest time, so the drive keeps its power.
+/// With a rest time of 0, a single slow sample is enough.
+TEST(Cia402HalTiming, AJitteringSpeedIsStillOnlyWithoutARestTime)
+{
+  const auto jitter = [](int cycle) { return cycle % 2 == 0 ? 0.05 : 0.15; };
+  ScriptedDrives with_rest_time({ true });
+  ASSERT_TRUE(with_rest_time.start());
+  EXPECT_EQ(command_after_disable(with_rest_time, 0.3, jitter), QUICK_STOP);
+
+  ScriptedDrives without_rest_time({ true }, {}, DriveTiming{ 0.0, 5.0 });
+  ASSERT_TRUE(without_rest_time.start());
+  EXPECT_EQ(command_after_disable(without_rest_time, 0.3, jitter), DISABLE_VOLTAGE);
+}
+
+/// A joint that keeps turning in Quick Stop Active loses its power once its ramp wait is over.
+TEST(Cia402HalTiming, TheRampWaitEndsTheQuickStopOfATurningJoint)
+{
+  ScriptedDrives drives({ true }, JointTiming{ 0.1, 0.4 });
+  ASSERT_TRUE(drives.start());
+  EXPECT_EQ(command_after_disable(drives, 0.2, [](int) { return 1.0; }), QUICK_STOP);
+  EXPECT_EQ(command_after_disable(drives, 0.4, [](int) { return 1.0; }), DISABLE_VOLTAGE);
 }
 
 }  // namespace

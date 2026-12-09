@@ -68,6 +68,10 @@ JointConfig joint_from(const std::string& name, const ParameterMap& params)
   drive.damping = read_non_negative("damping", "Nm s/rad", param_or(params, "damping"));
   drive.energize = read_flag(param_or(params, "energize", "true"));
   drive.invert = read_flag(param_or(params, "invert", "false"));
+  drive.timing = joint_timing_from(params);
+  drive.coarse_velocity_step_rad_s =
+      read_positive_or("coarse_velocity_step_rad_s", "rad/s", param_or(params, "coarse_velocity_step_rad_s"),
+                       drive.coarse_velocity_step_rad_s);
   return drive;
 }
 

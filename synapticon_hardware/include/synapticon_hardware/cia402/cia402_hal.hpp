@@ -16,6 +16,7 @@
 
 #include <rclcpp/logger.hpp>
 
+#include "synapticon_hardware/cia402/drive_timing.hpp"
 #include "synapticon_hardware/cia402/state_machine.hpp"
 #include "synapticon_hardware/drive_data.hpp"
 #include "synapticon_hardware/cia402/setpoint_forwarding.hpp"
@@ -45,6 +46,8 @@ public:
     /// True for modes in which the drive does not brake by itself, such as impedance mode: in Quick Stop Active the
     /// target stays at the position where the stop started.
     bool hold_in_quick_stop{ false };
+    /// Rest speed and quick stop ramp wait of this joint.
+    JointTiming timing{};
   };
 
   bool enable() override;
@@ -70,8 +73,8 @@ protected:
   explicit Cia402Hal(std::string logger_name);
 
   /// Start the drive logic for `joints`, given in joint order, with no action running. Called from connect(),
-  /// before the first cycle.
-  void init_joints(std::vector<JointSettings> joints, double control_frequency);
+  /// before the first cycle. `timing` holds for every joint.
+  void init_joints(std::vector<JointSettings> joints, double control_frequency, const DriveTiming& timing = {});
 
   /// @name Transport hooks
   /// The derived HAL moves the data. One cycle is exchange_read(), then the writes, then exchange_write().
@@ -133,7 +136,7 @@ private:
     /// Start of the wait in Quick Stop Active during a ramped stop. Zero when not waiting, max after the wait ran
     /// out.
     std::chrono::steady_clock::time_point ramp_wait_start{};
-    /// First cycle below REST_SPEED. Zero while the joint is faster.
+    /// First cycle below the joint's rest speed. Zero while the joint is faster.
     std::chrono::steady_clock::time_point slow_start{};
   };
 
@@ -149,13 +152,13 @@ private:
   bool advance_walk(std::size_t j, uint16_t statusword);
   /// Choose and write `j`'s controlword for this cycle.
   void steer(std::size_t j);
-  /// True when `j` has been below REST_SPEED for REST_TIME. Must run every cycle for every joint, or the time
+  /// True when `j` has been below its rest speed for the rest time. Must run every cycle for every joint, or the time
   /// is measured from a later sample.
   bool resting(std::size_t j);
   /// With hold_in_quick_stop set, keep `j`'s target where Quick Stop Active began. Runs once per joint and cycle.
   void freeze_in_quick_stop(std::size_t j, cia402::DeviceState state);
   /// Send the controlword for one state change of `j` from `current` toward `target`. On a ramped way down the drive
-  /// stays in Quick Stop Active until the joint is still or RAMP_WAIT_LIMIT is over, so the power stays on while it
+  /// stays in Quick Stop Active until the joint is still or its ramp wait is over, so the power stays on while it
   /// brakes. Runs exactly once per joint and cycle.
   void write_step(std::size_t j, cia402::DeviceState current, cia402::DeviceState target, cia402::WalkPath path,
                   cia402::FaultExit fault_exit = cia402::FaultExit::HOLD);
@@ -180,7 +183,7 @@ private:
     CARRY_ON,  ///< step and write on the states received last, and end as FAILED if the last read failed
   };
   /// Exchange cycles and call `step` for each joint in each of them, until all are done, one fails or
-  /// WALK_TIMEOUT is over. `what` is the name logged when an exchange fails.
+  /// the drive action timeout is over. `what` is the name logged when an exchange fails.
   template <typename StepFn>
   Outcome walk_all(const char* what, OnReadFailure on_read_failure, StepFn step);
   /// Count of joints with energize set.
@@ -195,6 +198,7 @@ private:
   rclcpp::Logger logger_;
   std::vector<DriveSlot> drives_;
   std::chrono::nanoseconds period_{ 1000000 };
+  DriveTiming timing_{};
   bool invalid_reported_{ false };  ///< write() logged an invalid setpoint in the cycle before
 };
 

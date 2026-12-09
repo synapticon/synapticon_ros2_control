@@ -21,6 +21,8 @@
 #include <pluginlib/class_list_macros.hpp>
 #include <rclcpp/rclcpp.hpp>
 
+#include "synapticon_hardware/cia402/drive_timing.hpp"
+#include "synapticon_hardware/ethercat/robot_config.hpp"
 #include "synapticon_hardware/hal_config.hpp"
 #include "simulated_drive.hpp"
 
@@ -66,6 +68,7 @@ struct MockCia402Hal::JointConfig
 {
   std::string name;
   bool energize{ true };
+  JointTiming timing{};
   SimulatedDriveSettings drive;
 };
 
@@ -86,6 +89,7 @@ bool MockCia402Hal::setup(const HalConfig& config)
   joints_.clear();
   double control_frequency = 0.0;
   bool quick_stop_hold = true;
+  DriveTiming drive_timing;
   std::vector<JointConfig> joints;
   try
   {
@@ -93,11 +97,20 @@ bool MockCia402Hal::setup(const HalConfig& config)
     control_frequency = read_non_negative("control_frequency", "Hz", param_or(hw, "control_frequency", "500"));
     quick_stop_hold = read_flag(param_or(hw, "quick_stop_hold", "true"));
     const std::string default_mode = param_or(hw, "mode_of_operation", "8");
-    for (const auto& spec : config.joints)
+    // The drive logic settings also come from the robot definition, as on real drives.
+    HalConfig with_robot = config;
+    if (std::string error; !ethercat::apply_robot_config(with_robot, error))
     {
+      throw std::invalid_argument(error);
+    }
+    drive_timing = drive_timing_from(with_robot.hardware_parameters);
+    for (std::size_t j = 0; j < config.joints.size(); ++j)
+    {
+      const auto& spec = config.joints[j];
       const auto& p = spec.parameters;
       JointConfig joint;
       joint.name = spec.name;
+      joint.timing = joint_timing_from(with_robot.joints[j].parameters);
       joint.energize = read_flag(param_or(p, "energize", "true"));
       joint.drive.mode_of_operation = parse_mode(param_or(p, "mode_of_operation", default_mode));
       joint.drive.quick_stop_option_code =
@@ -124,6 +137,7 @@ bool MockCia402Hal::setup(const HalConfig& config)
   }
   control_frequency_ = control_frequency;
   quick_stop_hold_ = quick_stop_hold;
+  drive_timing_ = drive_timing;
   joints_ = std::move(joints);
   configured_ = true;
   return true;
@@ -144,11 +158,11 @@ bool MockCia402Hal::connect()
   drives_.clear();
   for (const auto& joint : joints_)
   {
-    settings.push_back(
-        { joint.name, joint.energize, quick_stop_hold_ && joint.drive.mode_of_operation == IMPEDANCE_MODE });
+    settings.push_back({ joint.name, joint.energize,
+                         quick_stop_hold_ && joint.drive.mode_of_operation == IMPEDANCE_MODE, joint.timing });
     drives_.emplace_back(joint.drive);
   }
-  init_joints(std::move(settings), control_frequency_);
+  init_joints(std::move(settings), control_frequency_, drive_timing_);
   states_.assign(joints_.size(), DriveState{});
   commands_.assign(joints_.size(), DriveCommand{});
   controlwords_.assign(joints_.size(), 0);

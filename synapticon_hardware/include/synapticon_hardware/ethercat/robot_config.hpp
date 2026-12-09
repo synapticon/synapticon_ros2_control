@@ -31,6 +31,14 @@ inline constexpr std::array<const char*, 3> COMMAND_DEFAULT_KEYS{ "stiffness", "
 /// The section's switch, kept in the hardware parameters under its own name.
 inline constexpr const char* KEEP_LAST_GIVEN_PARAM = "keep_last_given";
 
+/// The robot definition's section with the drive logic settings: standstill detection and time limits.
+inline constexpr const char* DRIVE_DEFAULTS_SECTION = "drive_defaults";
+/// The joint parameters that section gives a default for, prefixed with `default_` like the command defaults.
+inline constexpr std::array<const char*, 3> DRIVE_DEFAULT_KEYS{ "rest_speed_rad_s", "quick_stop_ramp_wait_s",
+                                                                "coarse_velocity_step_rad_s" };
+/// The section's settings for the whole robot, kept in the hardware parameters under their own names.
+inline constexpr std::array<const char*, 2> ROBOT_WIDE_DRIVE_KEYS{ "rest_time_s", "drive_action_timeout_s" };
+
 /// @brief The first step of apply_robot_config(): merge the YAML into `config`, without the defaults.
 bool merge_robot_config(HalConfig& config, std::string& error);
 
@@ -41,11 +49,11 @@ void apply_joint_defaults(HalConfig& config);
 /// @brief Fill `config` from the robot-definition YAML its `robot_config` parameter names, if any.
 ///
 /// The YAML's `bus` entries fill the hardware parameters, and each `joints` entry fills the
-/// parameters of the joint with the same name. The `command_defaults` entries become the hardware
-/// parameters `default_<key>`, and `keep_last_given` keeps its name. A parameter `config` already
-/// has wins over the file. Afterwards, a joint without a slave_config or mode_of_operation takes the
-/// hardware parameters `default_slave_config` and `mode_of_operation`, and a joint without one of
-/// COMMAND_DEFAULT_KEYS takes `default_<key>`.
+/// parameters of the joint with the same name. The `command_defaults` and `drive_defaults` entries become the
+/// hardware parameters `default_<key>`, except `keep_last_given` and ROBOT_WIDE_DRIVE_KEYS, which keep their names.
+/// A parameter `config` already has wins over the file. Afterwards, a joint without a slave_config or
+/// mode_of_operation takes the hardware parameters `default_slave_config` and `mode_of_operation`, and a joint
+/// without one of COMMAND_DEFAULT_KEYS or DRIVE_DEFAULT_KEYS takes `default_<key>`.
 /// @return false, with `error` set, when the file cannot be read, is not a robot definition, or has
 ///         no entry for one of the joints in `config`.
 bool apply_robot_config(HalConfig& config, std::string& error);

@@ -8,6 +8,7 @@
 
 #include "synapticon_hardware/ethercat/robot_config.hpp"
 
+#include <algorithm>
 #include <exception>
 #include <string>
 #include <unordered_map>
@@ -26,14 +27,16 @@ namespace
 
 using ParamMap = std::unordered_map<std::string, std::string>;
 
-/// Copy every scalar entry of `node` except `name` into `params`, with `prefix` before its key, keeping the
-/// entries `params` already has. A null or empty value counts as absent.
-void merge_scalars(const YAML::Node& node, ParamMap& params, const std::string& prefix = {})
+/// Copy every scalar entry of `node` except `name` into `params`, with `prefix` before its key unless the key is one
+/// of `own_names`, keeping the entries `params` already has. A null or empty value counts as absent.
+void merge_scalars(const YAML::Node& node, ParamMap& params, const std::string& prefix = {},
+                   const std::vector<std::string>& own_names = {})
 {
   for (const auto& entry : node)
   {
     const std::string key = entry.first.as<std::string>();
-    const std::string target = key == KEEP_LAST_GIVEN_PARAM ? key : prefix + key;
+    const bool own = std::find(own_names.begin(), own_names.end(), key) != own_names.end();
+    const std::string target = own ? key : prefix + key;
     if (key == "name" || !entry.second.IsScalar() || params.count(target) != 0)
     {
       continue;
@@ -60,7 +63,12 @@ bool merge_file(const YAML::Node& root, HalConfig& config, std::string& error)
   }
   if (const YAML::Node defaults = root[COMMAND_DEFAULTS_SECTION]; defaults && defaults.IsMap())
   {
-    merge_scalars(defaults, config.hardware_parameters, "default_");
+    merge_scalars(defaults, config.hardware_parameters, "default_", { KEEP_LAST_GIVEN_PARAM });
+  }
+  if (const YAML::Node defaults = root[DRIVE_DEFAULTS_SECTION]; defaults && defaults.IsMap())
+  {
+    merge_scalars(defaults, config.hardware_parameters, "default_",
+                  { ROBOT_WIDE_DRIVE_KEYS.begin(), ROBOT_WIDE_DRIVE_KEYS.end() });
   }
   const YAML::Node entries = root["joints"];
   if (!entries || !entries.IsSequence())
@@ -95,10 +103,14 @@ void apply_joint_defaults(HalConfig& config)
 {
   std::vector<std::pair<std::string, std::string>> defaults{ { "slave_config", DEFAULT_SLAVE_CONFIG_PARAM },
                                                              { "mode_of_operation", DEFAULT_MODE_PARAM } };
-  for (const char* key : COMMAND_DEFAULT_KEYS)
-  {
-    defaults.emplace_back(key, std::string("default_") + key);
-  }
+  const auto add_prefixed = [&defaults](const auto& keys) {
+    for (const char* key : keys)
+    {
+      defaults.emplace_back(key, std::string("default_") + key);
+    }
+  };
+  add_prefixed(COMMAND_DEFAULT_KEYS);
+  add_prefixed(DRIVE_DEFAULT_KEYS);
   for (const auto& [key, hardware_key] : defaults)
   {
     const std::string value = param_or(config.hardware_parameters, hardware_key);

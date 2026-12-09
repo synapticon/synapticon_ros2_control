@@ -457,7 +457,7 @@ bool EthercatSoemHal::connect()
     bus_->images.emplace_back(*config, joint.mode_of_operation);
   }
   bus_->slave_of_joint.assign(joints_.size(), 0);
-  if (!set_up_drives(joints_, config_.quick_stop_hold, config_.control_frequency))
+  if (!set_up_drives(joints_, config_.quick_stop_hold, config_.control_frequency, config_.drive_timing))
   {
     bus_.reset();
     return false;

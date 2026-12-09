@@ -73,21 +73,44 @@ def robot_data(names):
             "repeat the last given value instead of the default",
         ),
     }
+    drive_defaults = {
+        "rest_speed_rad_s": (Hint(0.1), "below this speed a joint counts as still"),
+        "rest_time_s": (Hint(0.05), "s below that speed before it does"),
+        "quick_stop_ramp_wait_s": (
+            Hint(3.0),
+            "s a ramped stop waits for a still joint before the power goes off",
+        ),
+        "drive_action_timeout_s": (
+            Hint(5.0),
+            "s for enable, disable or a drive action to reach its state",
+        ),
+        "coarse_velocity_step_rad_s": (
+            Hint(0.002),
+            "bring-up warns about a coarser velocity unit (0x60A9)",
+        ),
+    }
     joints = [
         {"name": name, "position": position} for position, name in enumerate(names)
     ]
-    return {"bus": bus, "command_defaults": command_defaults, "joints": joints}
+    return {
+        "bus": bus,
+        "command_defaults": command_defaults,
+        "drive_defaults": drive_defaults,
+        "joints": joints,
+    }
 
 
 JOINT_KEYS_HELP = """\
 command_defaults fills the stiffness, damping and max_joint_torque wherever a command leaves them out.
 Impedance joints need all three, from here or from their own entry.
+drive_defaults tunes when a joint counts as still and the time limits of the drive logic.
 
 Each joint needs a name. The other keys are optional:
   position          ring position of its drive on the bus (default 0)
   alias             EtherCAT alias, only 0 works: drives are found by ring position
   slave_config      slave_config file of the drive (default: the launch argument slave_config)
   stiffness         Nm/rad, damping Nm s/rad, max_joint_torque Nm: this joint's own command defaults
+  rest_speed_rad_s, quick_stop_ramp_wait_s, coarse_velocity_step_rad_s: this joint's own drive defaults
   energize: false   read and report the drive, but never power it
   invert: true      flip position, velocity and effort, for a drive mounted the other way round"""
 
