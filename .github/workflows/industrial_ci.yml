@@ -37,6 +37,13 @@ jobs:
                 git clone --depth 1 --branch 1.6.9 https://gitlab.com/etherlab.org/ethercat.git /tmp/igh &&
                 (cd /tmp/igh && ./bootstrap && ./configure --prefix=/usr --disable-kernel &&
                 make -j"$(nproc)" && make install) && ldconfig
+          # With the Gazebo HAL. Its launch test runs a Gazebo server without a window.
+          - name: jazzy, Gazebo HAL
+            env:
+              ROS_DISTRO: jazzy
+              ROS_REPO: main
+              UPSTREAM_WORKSPACE: synapticon_ros2_control.repos
+              DOCKER_RUN_OPTS: -e SYNAPTICON_HAL_GAZEBO=ON
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
