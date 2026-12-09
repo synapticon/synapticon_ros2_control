@@ -1,0 +1,29 @@
+# Controllers of the example robot with one simulated drive in Gazebo.
+# forward_velocity_controller takes one velocity in rad/s.
+
+controller_manager:
+  ros__parameters:
+    use_sim_time: true  # the control loop follows the clock of Gazebo
+    update_rate: 500  # Hz, equal to control_frequency of the robot description
+    hardware_components_initial_state:
+      shutdown_on_initial_state_failure: false  # keep running when the hardware fails to start
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+    drive_controller:  # drive states and drive actions
+      type: synapticon_controllers/DriveController
+    forward_velocity_controller:
+      type: forward_command_controller/ForwardCommandController
+
+joint_state_broadcaster:
+  ros__parameters:
+    joints: [joint_1]
+    interfaces: [position, velocity, effort]  # the joint motion only, the drive states are on drive_status
+
+drive_controller:
+  ros__parameters:
+    joints: [joint_1]
+
+forward_velocity_controller:
+  ros__parameters:
+    joints: [joint_1]
+    interface_name: velocity

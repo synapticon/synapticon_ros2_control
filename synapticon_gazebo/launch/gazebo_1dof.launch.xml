@@ -1,0 +1,43 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Synapticon GmbH
+  Copyright (c) 2026 b-robotized GmbH
+-->
+<!--
+  One simulated drive in Gazebo, on the Gazebo HAL. The drive comes up without power.
+
+  Enable it and turn the joint at 2 rad/s:
+    ros2 service call /drive_controller/set_drive_action synapticon_control_msgs/srv/SetDriveAction "{action: enable}"
+    ros2 topic pub -1 /forward_velocity_controller/commands std_msgs/msg/Float64MultiArray "{data: [2.0]}"
+-->
+<launch>
+  <arg name="headless" default="false" description="true runs the Gazebo server without its window."/>
+  <arg name="world" default="empty" description="Name of the Gazebo world in world_file."/>
+  <arg name="world_file" default="empty.sdf" description="World that Gazebo loads."/>
+
+  <let name="model" value="synapticon_gazebo_1dof"/>
+  <let name="description" value="$(find-pkg-share synapticon_gazebo)/urdf/gazebo_1dof.urdf.xacro"/>
+
+  <!-- The Gazebo server as a node, which ends with the launch. Its window is a program of its own. -->
+  <node pkg="ros_gz_sim" exec="gzserver" output="both">
+    <param name="world_sdf_file" value="$(var world_file)"/>
+  </node>
+  <executable cmd="gz sim -g" output="both" unless="$(var headless)"/>
+
+  <!-- The controller manager and Gazebo both read the robot description from the topic of this node. -->
+  <node pkg="robot_state_publisher" exec="robot_state_publisher" output="both">
+    <param name="use_sim_time" value="true"/>
+    <param name="robot_description" type="str"
+           value="$(command 'xacro $(var description) world:=$(var world) model:=$(var model)')"/>
+  </node>
+  <node pkg="ros_gz_sim" exec="create" output="both" args="-topic robot_description -name $(var model)"/>
+  <node pkg="ros_gz_bridge" exec="parameter_bridge" output="both"
+        args="/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock"/>
+
+  <node pkg="controller_manager" exec="ros2_control_node" output="both">
+    <param from="$(find-pkg-share synapticon_gazebo)/config/gazebo_1dof_controllers.yaml"/>
+  </node>
+  <node pkg="controller_manager" exec="spawner" output="both"
+        args="joint_state_broadcaster drive_controller forward_velocity_controller --controller-manager-timeout 60"/>
+</launch>

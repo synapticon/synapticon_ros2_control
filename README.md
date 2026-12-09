@@ -227,6 +227,7 @@ The mock echoes the command as state, so the answer is `[0.75]`.
 | `synapticon_ethercat_soem` | `EthercatSoemHal`, the EtherCAT HAL through the SOEM library: the capability script, the hardware tests |
 | `soem_source` | The SOEM EtherCAT master library, vendored unmodified |
 | `synapticon_ethercat_icube` | `EthercatIcubeHal`, the EtherCAT HAL through ICube's `ethercat_driver_ros2`: its drive slave plugin, the hardware tests |
+| `synapticon_gazebo` | `GazeboCia402Hal`, the HAL for simulated drives whose joints move in Gazebo, with an example robot. Built only with `SYNAPTICON_HAL_GAZEBO=ON`, see its [README](synapticon_gazebo/README.md) |
 | `synapticon_controllers` | `DriveController` (drive states and actions, fault reaction), `MotorCommandController` (impedance commands), `EthercatBusMonitorController` (bus health) |
 | `synapticon_bringup` | The example launch file, robot definitions and controller configurations |
 | `synapticon_description` | The example URDF and its xacro macros, with the motor and flywheel meshes |
