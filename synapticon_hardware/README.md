@@ -18,6 +18,7 @@ What else is in the package:
 | `esi_to_slave_config.py` | makes a drive's slave_config from its ESI file |
 | `config/example_somanet_circulo_safe_motion.yaml` | an example slave_config for one SOMANET Circulo |
 | `drive_check` | basic checks of one drive through any HAL, see [Testing.md](../synapticon_ros2_control/doc/Testing.md) |
+| `drive_commission` | shows and changes the commissioning of one drive (velocity unit, torque sensor) over SDO, see [NewDriveModel.md](../synapticon_ros2_control/doc/NewDriveModel.md#velocity-resolution) |
 | test headers | the drive action suite that runs on any HAL, and the hardware tests the EtherCAT HALs share |
 
 [Design.md](../synapticon_ros2_control/doc/Design.md) explains how the parts fit together.

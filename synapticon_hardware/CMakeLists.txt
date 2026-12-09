@@ -31,8 +31,9 @@ find_package(transmission_interface REQUIRED)
 find_package(yaml-cpp REQUIRED)
 
 set(_sources src/cia402/cia402_hal.cpp src/command_fallback.cpp src/drive_joint_map.cpp src/ethercat/bad_cycle_count.cpp src/ethercat/bus_config.cpp
-  src/ethercat/drive_checks.cpp src/ethercat/drive_units.cpp src/ethercat/ethercat_pdo_hal.cpp
-  src/ethercat/joint_config.cpp src/ethercat/robot_config.cpp src/handle_access_report.cpp src/interface_binding.cpp
+  src/ethercat/drive_checks.cpp src/ethercat/drive_commissioning.cpp src/ethercat/drive_units.cpp
+  src/ethercat/ethercat_pdo_hal.cpp src/ethercat/joint_config.cpp src/ethercat/robot_config.cpp
+  src/handle_access_report.cpp src/interface_binding.cpp
   src/mock/mock_cia402_hal.cpp src/mock/mock_hal.cpp src/mock/simulated_drive.cpp src/synapticon_interface.cpp
   src/transmission_set.cpp)
 
@@ -69,10 +70,16 @@ install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME})
 install(PROGRAMS scripts/esi_to_slave_config.py DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
 
-# drive_check: try one drive through any HAL, without ros2_control.
+# The command line tools: one drive through a HAL, without ros2_control.
+add_library(single_drive_bus STATIC src/single_drive_bus.cpp)
+target_link_libraries(single_drive_bus PUBLIC ${PROJECT_NAME})
+# drive_check: try one drive through any HAL.
 add_executable(drive_check src/drive_check.cpp)
-target_link_libraries(drive_check ${PROJECT_NAME} ament_index_cpp::ament_index_cpp)
-install(TARGETS drive_check DESTINATION lib/${PROJECT_NAME})
+target_link_libraries(drive_check single_drive_bus ament_index_cpp::ament_index_cpp)
+# drive_commission: commission one drive through an EtherCAT HAL.
+add_executable(drive_commission src/drive_commission.cpp)
+target_link_libraries(drive_commission single_drive_bus ament_index_cpp::ament_index_cpp)
+install(TARGETS drive_check drive_commission DESTINATION lib/${PROJECT_NAME})
 
 ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
 ament_export_include_directories(include/${PROJECT_NAME})
@@ -125,6 +132,7 @@ if(BUILD_TESTING)
   hardware_test(ethercat/test_bad_cycle_count)
   hardware_test(ethercat/test_bus_config)
   hardware_test(ethercat/test_drive_checks)
+  hardware_test(ethercat/test_drive_commissioning)
   hardware_test(ethercat/test_drive_units)
   hardware_test(ethercat/test_ethercat_pdo_hal)
   hardware_test(ethercat/test_joint_config)
@@ -145,6 +153,8 @@ if(BUILD_TESTING)
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/test/test_drive_check_sigterm.sh $<TARGET_FILE:drive_check>)
   ament_add_test(drive_check_options GENERATE_RESULT_FOR_RETURN_CODE_ZERO TIMEOUT 60
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/test/test_drive_check_options.sh $<TARGET_FILE:drive_check>)
+  ament_add_test(drive_commission_options GENERATE_RESULT_FOR_RETURN_CODE_ZERO TIMEOUT 60
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/test/test_drive_commission_options.sh $<TARGET_FILE:drive_commission>)
 
   # The drive action suite of the hardware tests, on simulated drives, in real time.
   ament_add_gmock(test_mock_cia402_drive_actions test/test_mock_cia402_drive_actions.cpp

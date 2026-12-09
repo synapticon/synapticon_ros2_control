@@ -29,6 +29,18 @@ int at_least_one(const std::string& text)
   }
   throw std::invalid_argument(text + " is not a whole number of at least 1");
 }
+
+/// The number in `text`, when it is finite and at least 0.
+double not_negative(const std::string& text)
+{
+  std::size_t used = 0;
+  const double number = std::stod(text, &used);
+  if (used == text.size() && std::isfinite(number) && number >= 0.0)
+  {
+    return number;
+  }
+  throw std::invalid_argument(text + " is not a finite number of at least 0");
+}
 }  // namespace
 
 double positive(const std::string& text)
@@ -64,6 +76,10 @@ BusConfig bus_from(const ParameterMap& hardware)
   if (const auto it = hardware.find("sdo_retry_wait_s"); it != hardware.end())
   {
     bus.sdo_retry_wait_s = positive(it->second);
+  }
+  if (const auto it = hardware.find("units_recheck_wait_s"); it != hardware.end())
+  {
+    bus.units_recheck_wait_s = not_negative(it->second);
   }
   if (const auto it = hardware.find("max_bad_cycles"); it != hardware.end())
   {

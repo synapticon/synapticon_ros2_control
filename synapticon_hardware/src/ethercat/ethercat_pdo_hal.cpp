@@ -155,12 +155,13 @@ bool EthercatPdoHal::set_up_drives(const std::vector<JointConfig>& joints, bool 
   return true;
 }
 
-bool EthercatPdoHal::check_drives(const std::vector<JointConfig>& joints, const SdoRetry& retry)
+bool EthercatPdoHal::check_drives(const std::vector<JointConfig>& joints, const SdoRetry& retry,
+                                  double units_recheck_wait_s)
 {
   std::vector<DriveReadback> readback;
   const RetryingSdo sdo(*this, *this, retry, log());
-  const bool usable =
-      synapticon_hardware::ethercat::check_drives(sdo, sdo, joints, slave_config_units_, log(), readback);
+  const bool usable = synapticon_hardware::ethercat::check_drives(sdo, sdo, joints, slave_config_units_, log(),
+                                                                  units_recheck_wait_s, readback);
   for (std::size_t j = 0; j < readback.size(); ++j)
   {
     apply_readback(j, readback[j]);

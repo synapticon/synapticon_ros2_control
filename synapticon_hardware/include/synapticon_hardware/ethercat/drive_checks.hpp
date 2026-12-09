@@ -114,6 +114,10 @@ std::optional<uint32_t> read_u32(const SdoReader& sdo, const rclcpp::Logger& log
 /// @brief Ask every drive of `joints` for what the HAL needs, write the `sdo_si:` entries of its slave_config, and
 /// decide whether bring-up may go on.
 ///
+/// With `units_recheck_wait_s` above 0, the objects that set the units are read first, then the units after that
+/// wait, then the objects again. A joint whose drive reports other values the second time counts as one with units
+/// that cannot be read: right after power-on, a drive can report other units for a moment.
+///
 /// `units` holds one SlaveConfigUnits per joint. The drive's units are read and must be understood completely; the
 /// `units:` section of a slave_config only stands in for what the drive cannot report. Then each `sdo_si:` entry is
 /// converted with them, written through `writer` and read back through `sdo`, unless it has `verify: false`. A value
@@ -132,7 +136,7 @@ std::optional<uint32_t> read_u32(const SdoReader& sdo, const rclcpp::Logger& log
 /// whose position encoder is the commutation encoder: its states are at the motor, its torque commands on the
 /// output side, and a warning says so.
 bool check_drives(const SdoReader& sdo, const SdoWriter& writer, const std::vector<JointConfig>& joints,
-                  const std::vector<SlaveConfigUnits>& units, const rclcpp::Logger& logger,
+                  const std::vector<SlaveConfigUnits>& units, const rclcpp::Logger& logger, double units_recheck_wait_s,
                   std::vector<DriveReadback>& readback);
 
 }  // namespace synapticon_hardware::ethercat
