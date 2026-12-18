@@ -54,6 +54,9 @@ So a change to the suite or to the drive logic shows up before you go to the ben
 2. Expect a summary with `0 errors, 0 failures`.
    When a test fails, `colcon test-result --verbose` lists it with its output.
 
+The Gazebo HAL has its own tests in `synapticon_gazebo`, which run only in a build with `SYNAPTICON_HAL_GAZEBO=ON`.
+See its [README](../../synapticon_gazebo/README.md#tests).
+
 Each launch test runs in its own ROS domain, with discovery on this machine only.
 So a ROS stack elsewhere on the network never gets its requests, and cannot disturb it.
 
