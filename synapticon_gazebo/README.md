@@ -19,8 +19,9 @@ rosdep install --from-paths src --ignore-src -r -y
 colcon build --symlink-install --cmake-clean-cache --cmake-args -DCMAKE_BUILD_TYPE=Release
 ```
 
-Set the variable in the shell that runs rosdep and colcon. `--cmake-clean-cache` is needed once, in the first build
-after a switch.
+Export the variable before running rosdep or colcon so both tools see the Gazebo HAL dependencies.
+The CMake option alone only enables compilation if those dependencies are already available.
+Use `--cmake-clean-cache` on the first build after changing the setting.
 
 ## How it works
 
@@ -54,15 +55,15 @@ In the `<hardware>` tag:
 - `world` and `model`, the names of the Gazebo world and of the spawned model. They name the topics above.
 - `joint_state_topic`, for a model whose joint states are on another topic.
 - `control_frequency` [500], in Hz, equal to the `update_rate` of the controller manager.
-- `connect_timeout` [30], in s: how long `connect()` waits for the first joint states, so Gazebo may start later
-  than the controller manager.
+- `connect_timeout` [30], in s: how long `connect()` waits for fresh joint states and a subscriber to each joint's
+  command topic, so Gazebo may start later than the controller manager.
 - `state_timeout` [1], in s of wall time: `read()` fails when the last joint states are older.
 
 In a `<joint>` tag:
 
 - `command_topic`, for a joint whose `JointController` listens on another topic.
-- `energize` [true], `quick_stop_option_code` [6] and `quick_stop_deceleration` [20, in rad/s^2], as for
-  `mock_cia402`.
+- `energize` [true], `quick_stop_option_code` [6] and `quick_stop_deceleration` [20, in rad/s^2].
+  Quick stop option codes 2 and 6 require a positive deceleration.
 
 ## Example
 

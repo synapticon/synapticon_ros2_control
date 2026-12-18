@@ -21,6 +21,12 @@ struct VelocityDriveSettings
   /// de-energises at once.
   int quick_stop_option_code{ 6 };
   double quick_stop_deceleration{ 20.0 };  ///< [rad/s^2]
+
+  /// True when a quick stop slows the joint on the configured ramp.
+  bool ramps_on_quick_stop() const
+  {
+    return quick_stop_option_code == 2 || quick_stop_option_code == 6;
+  }
 };
 
 /// @brief The CiA 402 state machine of a drive in CSV, and the velocity it asks of its joint.

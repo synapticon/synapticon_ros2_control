@@ -146,6 +146,14 @@ TEST_F(GzJointLinkTest, ReportsTheAgeOfTheLastSample)
   EXPECT_LT(age, 2.0);
 }
 
+TEST_F(GzJointLinkTest, ReportsCommandSubscribersPerJoint)
+{
+  ASSERT_TRUE(link_.open(topics_));
+  EXPECT_FALSE(link_.has_command_subscriber(0));
+  ASSERT_TRUE(wait_until([&] { return link_.has_command_subscriber(1); }));
+  EXPECT_FALSE(link_.has_command_subscriber(2));
+}
+
 TEST_F(GzJointLinkTest, SendsTheVelocityOfAJointOnItsTopic)
 {
   ASSERT_TRUE(link_.open(topics_));

@@ -20,8 +20,8 @@ endif()
 
 find_package(ament_cmake REQUIRED)
 
-# The Gazebo HAL needs Gazebo. It is built only with SYNAPTICON_HAL_GAZEBO=ON (environment variable or CMake
-# option), so a plain build needs none of it. The package manifest's dependencies follow the same environment variable.
+# The environment variable lets rosdep and colcon discover the optional dependencies.
+# The CMake option alone only enables compilation when those dependencies are already available.
 if("$ENV{SYNAPTICON_HAL_GAZEBO}" STREQUAL "ON")
   set(_hal_default ON)
 else()
@@ -33,6 +33,10 @@ if(NOT SYNAPTICON_HAL_GAZEBO)
   message(STATUS "${PROJECT_NAME}: built only with SYNAPTICON_HAL_GAZEBO=ON, nothing to build")
   ament_package()
   return()
+endif()
+
+if(NOT "$ENV{SYNAPTICON_HAL_GAZEBO}" STREQUAL "ON")
+  message(WARNING "Export SYNAPTICON_HAL_GAZEBO=ON before rosdep and colcon to include the Gazebo HAL dependencies.")
 endif()
 
 find_package(gz_msgs_vendor REQUIRED)

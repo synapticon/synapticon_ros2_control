@@ -131,6 +131,11 @@ bool GzJointLink::latest(std::vector<JointSample>& samples, double& age)
   return true;
 }
 
+bool GzJointLink::has_command_subscriber(std::size_t joint) const
+{
+  return joint < publishers_.size() && publishers_[joint].HasConnections();
+}
+
 bool GzJointLink::send_velocity(std::size_t joint, double velocity)
 {
   if (joint >= publishers_.size())

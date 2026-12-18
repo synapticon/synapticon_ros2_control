@@ -54,6 +54,9 @@ public:
   /// @return false before the first report that holds every joint
   virtual bool latest(std::vector<JointSample>& samples, double& age) = 0;
 
+  /// True once a Gazebo controller subscribes to this joint's velocity commands.
+  virtual bool has_command_subscriber(std::size_t joint) const = 0;
+
   /// Ask `joint` to move at `velocity` [rad/s]. False when it could not be sent.
   virtual bool send_velocity(std::size_t joint, double velocity) = 0;
 };

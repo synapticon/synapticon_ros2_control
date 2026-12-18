@@ -124,6 +124,10 @@ bool GazeboCia402Hal::setup(const synapticon_hardware::HalConfig& config)
       {
         throw std::invalid_argument("quick_stop_deceleration is empty");
       }
+      if (drive.ramps_on_quick_stop() && drive.quick_stop_deceleration == 0.0)
+      {
+        throw std::invalid_argument("quick_stop_deceleration must be positive for quick_stop_option_code 2 or 6");
+      }
       parsed->drives.push_back(drive);
     }
     if (names_needed && (world.empty() || model.empty()))
@@ -163,15 +167,35 @@ bool GazeboCia402Hal::connect()
     RCLCPP_ERROR(log(), "connect(): the Gazebo topics cannot be used.");
     return false;
   }
-  RCLCPP_INFO(log(), "Waiting for the joint states of Gazebo on '%s'.", config_->topics.joint_state.c_str());
+  RCLCPP_INFO(log(), "Waiting for the joint states of Gazebo on '%s' and its joint controllers.",
+              config_->topics.joint_state.c_str());
   const auto give_up = std::chrono::steady_clock::now() + std::chrono::duration<double>(config_->connect_timeout);
-  double age = 0.0;
-  while (!link_->latest(samples_, age))
+  while (true)
   {
+    // Publishing can succeed before anyone subscribes, so check both sides of the link.
+    double age = 0.0;
+    const bool received_states = link_->latest(samples_, age) && age <= config_->state_timeout;
+    std::size_t missing_subscriber = 0;
+    while (missing_subscriber < count && link_->has_command_subscriber(missing_subscriber))
+    {
+      ++missing_subscriber;
+    }
+    if (received_states && missing_subscriber == count)
+    {
+      break;
+    }
     if (std::chrono::steady_clock::now() >= give_up)
     {
-      RCLCPP_ERROR(log(), "connect(): no joint states with every joint on '%s' within %.1f s.",
-                   config_->topics.joint_state.c_str(), config_->connect_timeout);
+      if (!received_states)
+      {
+        RCLCPP_ERROR(log(), "connect(): no fresh joint states with every joint on '%s' within %.1f s.",
+                     config_->topics.joint_state.c_str(), config_->connect_timeout);
+      }
+      if (missing_subscriber < count)
+      {
+        RCLCPP_ERROR(log(), "connect(): no subscriber on '%s' within %.1f s.",
+                     config_->topics.joints[missing_subscriber].command_topic.c_str(), config_->connect_timeout);
+      }
       link_->close();
       return false;
     }
@@ -258,8 +282,7 @@ bool GazeboCia402Hal::is_connected() const
 
 bool GazeboCia402Hal::quick_stop_available(std::size_t joint) const
 {
-  const int code = joint < joint_count() ? config_->drives[joint].quick_stop_option_code : 0;
-  return code == 6 || code == 2;
+  return joint < joint_count() && config_->drives[joint].ramps_on_quick_stop();
 }
 
 bool GazeboCia402Hal::exchange_read()

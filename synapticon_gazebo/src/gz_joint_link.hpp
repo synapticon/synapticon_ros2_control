@@ -30,6 +30,7 @@ public:
   bool open(const LinkTopics& topics) override;
   void close() override;
   bool latest(std::vector<JointSample>& samples, double& age) override;
+  bool has_command_subscriber(std::size_t joint) const override;
   bool send_velocity(std::size_t joint, double velocity) override;
 
 private:

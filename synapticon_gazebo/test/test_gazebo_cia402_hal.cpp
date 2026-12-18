@@ -39,10 +39,11 @@ struct FakeJoint
 {
   LinkTopics topics;
   bool open{ false };
-  bool reporting{ true };  ///< false: no joint states come in
-  double age{ 0.0 };       ///< [s] reported age of the joint states
-  double position{ 0.0 };  ///< [rad]
-  double velocity{ 0.0 };  ///< [rad/s] the velocity sent last
+  bool reporting{ true };   ///< false: no joint states come in
+  bool subscribed{ true };  ///< false: no Gazebo controller listens for commands
+  double age{ 0.0 };        ///< [s] reported age of the joint states
+  double position{ 0.0 };   ///< [rad]
+  double velocity{ 0.0 };   ///< [rad/s] the velocity sent last
 };
 
 /// One joint that takes every velocity at once and moves by one period per report.
@@ -75,6 +76,11 @@ public:
     age = joint_->age;
     return true;
   }
+  bool has_command_subscriber(std::size_t /*joint*/) const override
+  {
+    return joint_->subscribed;
+  }
+
   bool send_velocity(std::size_t /*joint*/, double velocity) override
   {
     joint_->velocity = velocity;
@@ -190,6 +196,10 @@ INSTANTIATE_TEST_SUITE_P(
                       InvalidCase{ "NonNumericMode", { { "mode_of_operation", "csv" } }, {} },
                       InvalidCase{ "FractionalOptionCode", { { "quick_stop_option_code", "6.5" } }, {} },
                       InvalidCase{ "DecelerationWithUnit", { { "quick_stop_deceleration", "20rad" } }, {} },
+                      InvalidCase{ "ZeroDecelerationWithDefaultRamp", { { "quick_stop_deceleration", "0" } }, {} },
+                      InvalidCase{ "ZeroDecelerationWithOptionTwo",
+                                   { { "quick_stop_option_code", "2" }, { "quick_stop_deceleration", "0" } },
+                                   {} },
                       InvalidCase{ "NonBooleanEnergize", { { "energize", "maybe" } }, {} },
                       InvalidCase{ "ZeroFrequency", {}, { { "control_frequency", "0" } } },
                       InvalidCase{ "ZeroConnectTimeout", {}, { { "connect_timeout", "0" } } },
@@ -199,6 +209,11 @@ INSTANTIATE_TEST_SUITE_P(
 TEST_F(GazeboCia402, NeedsAJoint)
 {
   EXPECT_FALSE(hal_.setup(HalConfig{}));
+}
+
+TEST_F(GazeboCia402, AcceptsZeroDecelerationWithoutARamp)
+{
+  EXPECT_TRUE(hal_.setup(one_joint({ { "quick_stop_option_code", "0" }, { "quick_stop_deceleration", "0" } })));
 }
 
 // --- Call order -------------------------------------------------------------------
@@ -250,6 +265,15 @@ TEST_F(GazeboCia402, ConnectAgainAfterDisconnect)
 TEST_F(GazeboCia402, ConnectFailsWithoutJointStates)
 {
   joint_->reporting = false;
+  ASSERT_TRUE(hal_.setup(one_joint({}, { { "connect_timeout", "0.05" } })));
+  EXPECT_FALSE(hal_.connect());
+  EXPECT_FALSE(hal_.is_connected());
+  EXPECT_FALSE(joint_->open);
+}
+
+TEST_F(GazeboCia402, ConnectFailsWithoutACommandSubscriber)
+{
+  joint_->subscribed = false;
   ASSERT_TRUE(hal_.setup(one_joint({}, { { "connect_timeout", "0.05" } })));
   EXPECT_FALSE(hal_.connect());
   EXPECT_FALSE(hal_.is_connected());

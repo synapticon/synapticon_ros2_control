@@ -43,7 +43,7 @@ public:
   ~GazeboCia402Hal() override;
 
   bool setup(const synapticon_hardware::HalConfig& config) override;
-  /// Waits up to connect_timeout for the model's joint states.
+  /// Waits up to connect_timeout for fresh joint states and a command subscriber for every joint.
   bool connect() override;
   bool start() override;
   /// False when the last joint states are older than state_timeout.

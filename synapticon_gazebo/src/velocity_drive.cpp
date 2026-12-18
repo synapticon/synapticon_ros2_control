@@ -119,8 +119,7 @@ void VelocityDrive::apply_controlword()
       }
       else if (is_quick_stop(cw))
       {
-        const int code = settings_.quick_stop_option_code;
-        state_ = (code == 6 || code == 2) ? DeviceState::QUICK_STOP_ACTIVE : DeviceState::SWITCH_ON_DISABLED;
+        state_ = settings_.ramps_on_quick_stop() ? DeviceState::QUICK_STOP_ACTIVE : DeviceState::SWITCH_ON_DISABLED;
       }
       else if (is_switch_on(cw))
       {
